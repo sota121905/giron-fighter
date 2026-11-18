@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app_theme.dart';
+import '../models/battle_state.dart';
+import '../models/side.dart';
+import '../providers/battle_controller.dart';
+import '../providers/listening_controller.dart';
+import '../providers/service_providers.dart';
+import '../services/sfx_service.dart';
+import '../widgets/battle_hud.dart';
+import '../widgets/battle_overlays.dart';
+import '../widgets/commentary_banner.dart';
+import '../widgets/fighter_panel.dart';
+import '../widgets/listening_bar.dart';
+import '../widgets/move_telop.dart';
+import '../widgets/shake_wrapper.dart';
+import '../widgets/speak_controls.dart';
+import '../widgets/stage_background.dart';
+import 'result_screen.dart';
+
+class BattleScreen extends ConsumerStatefulWidget {
+  const BattleScreen({super.key});
+
+  @override
+  ConsumerState<BattleScreen> createState() => _BattleScreenState();
+}
+
+class _BattleScreenState extends ConsumerState<BattleScreen> {
+  bool _navigating = false;
+  late final BattleController _controller;
+  late final ListeningController _listening;
+  late final InputMode _inputMode;
+  Timer? _clock;
+  int? _secondsLeft;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = ref.read(battleControllerProvider.notifier);
+    _listening = ref.read(listeningControllerProvider.notifier);
+    final settings = ref.read(appSettingsProvider);
+    _inputMode = settings.inputMode;
+    _secondsLeft = settings.roundSeconds > 0 ? settings.roundSeconds : null;
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    // 画面を離れたらマイクを止める
+    _controller.cancelRecording();
+    _listening.stop();
+    super.dispose();
+  }
+
+  void _onRound() => ref.read(effectsProvider).say('ラウンドワン');
+
+  void _onFight() {
+    final effects = ref.read(effectsProvider);
+    effects.sfx(Sfx.fight);
+    effects.say('ファイト！');
+    if (_secondsLeft != null) {
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || ref.read(battleControllerProvider).isOver) return;
+        setState(() => _secondsLeft = (_secondsLeft ?? 1) - 1);
+        if (_secondsLeft! <= 0) {
+          _clock?.cancel();
+          _controller.timeUp();
+        }
+      });
+    }
+    if (_inputMode == InputMode.auto) _listening.start();
+  }
+
+  /// 技が決まったとき：効果音と実況の読み上げ。
+  void _onHit() {
+    final state = ref.read(battleControllerProvider);
+    final hit = state.lastHit;
+    if (hit == null) return;
+    final effects = ref.read(effectsProvider);
+    effects.sfx(Sfx.forMove(hit.result.move));
+    // 決着の一撃は _onKo でまとめて読む
+    if (!state.isOver) effects.say(hit.result.commentary);
+  }
+
+  Future<void> _onKo() async {
+    if (_navigating) return;
+    _navigating = true;
+    _clock?.cancel();
+    _listening.stop();
+    final state = ref.read(battleControllerProvider);
+    final effects = ref.read(effectsProvider);
+    final winner = state.winner;
+    final winnerLine = winner == null ? '引き分け！' : '勝者、${state.player(winner).name}！';
+    final line = state.timeUp
+        ? 'タイムアップ！ $winnerLine'
+        : '${state.lastHit?.result.commentary ?? ''} ケーオー！ $winnerLine';
+
+    Future.delayed(const Duration(milliseconds: 250), () => effects.sfx(Sfx.ko));
+    // 演出の最低時間と、読み上げが終わるのを両方待つ（読み上げは最大10秒で打ち切り）
+    await Future.wait([
+      Future<void>.delayed(const Duration(milliseconds: 3800)),
+      effects.say(line).timeout(const Duration(seconds: 10), onTimeout: () {}),
+    ]);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ResultScreen()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(battleControllerProvider);
+    ref.listen(battleControllerProvider.select((s) => s.lastHit?.id), (prev, next) {
+      if (next != null && next != prev) _onHit();
+    });
+    ref.listen(battleControllerProvider.select((s) => s.phase), (_, phase) {
+      if (phase == BattlePhase.ko) _onKo();
+    });
+    ref.listen(judgeNoticeProvider, (_, notice) {
+      if (notice == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(notice.message),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ));
+    });
+
+    final last = state.lastHit;
+    final shake = last == null ? 0.0 : (4 + last.appliedDamage * 0.6);
+    final winner = state.winner;
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          ShakeWrapper(
+            trigger: last?.id,
+            intensity: shake,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const StageBackground(),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      BattleHud(state: state, secondsLeft: _secondsLeft),
+                      Expanded(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Row(
+                              children: [
+                                for (final side in Side.values)
+                                  Expanded(
+                                    child: FighterPanel(
+                                      side: side,
+                                      state: state,
+                                      controls: SpeakControls(side: side, mode: _inputMode),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            Positioned.fill(
+                              child: Align(
+                                alignment: const Alignment(0, -0.45),
+                                child: MoveTelop(hit: last),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_inputMode == InputMode.auto) const ListeningBar(),
+                      CommentaryBanner(
+                        hit: last,
+                        onSwap: state.phase == BattlePhase.idle ? _controller.swapLastSpeaker : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          RoundStartOverlay(
+            leftName: state.player(Side.left).name,
+            rightName: state.player(Side.right).name,
+            onRound: _onRound,
+            onFight: _onFight,
+          ),
+          if (state.isOver)
+            KoOverlay(
+              title: state.timeUp ? 'TIME UP' : 'K.O.',
+              winnerName: winner == null ? null : state.player(winner).name,
+              winnerColor: winner == null ? Colors.white : AppColors.of(winner),
+            ),
+        ],
+      ),
+    );
+  }
+}
