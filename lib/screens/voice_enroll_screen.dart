@@ -97,8 +97,7 @@ class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
           ),
           child: Column(
             children: [
-              Text(battle.player(side).name,
-                  style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(battle.player(side).name, style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.w900)),
               const SizedBox(height: 12),
               SizedBox(
                 height: 56,

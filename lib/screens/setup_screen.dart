@@ -5,6 +5,7 @@ import '../app_theme.dart';
 import '../models/side.dart';
 import '../providers/battle_controller.dart';
 import '../providers/service_providers.dart';
+import '../widgets/stage_background.dart';
 import 'battle_screen.dart';
 import 'voice_enroll_screen.dart';
 
@@ -80,63 +81,75 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('バトル設定')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Row(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: Text('SELECT FIGHTERS', style: arcadeText(size: 22, color: AppColors.gold, outline: 2)),
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const StageBackground(),
+          Container(color: Colors.black.withOpacity(0.62)),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
                   children: [
-                    nameField(_left, '左のプレイヤー', AppColors.left),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('VS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                    const Text('バトル設定', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        nameField(_left, '左のプレイヤー', AppColors.left),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text('VS', style: arcadeText(size: 22, color: AppColors.gold)),
+                        ),
+                        nameField(_right, '右のプレイヤー', AppColors.right),
+                      ],
                     ),
-                    nameField(_right, '右のプレイヤー', AppColors.right),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _topic,
-                  maxLength: 60,
-                  decoration: const InputDecoration(
-                    labelText: 'お題',
-                    hintText: '空欄なら1つ目のプリセット',
-                    prefixIcon: Icon(Icons.forum),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text('プリセット', style: TextStyle(color: Colors.white70)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in presetTopics)
-                      ActionChip(
-                        label: Text(t),
-                        onPressed: () => setState(() => _topic.text = t),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _topic,
+                      maxLength: 60,
+                      decoration: const InputDecoration(
+                        labelText: 'お題',
+                        hintText: '空欄なら1つ目のプリセット',
+                        prefixIcon: Icon(Icons.forum),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('プリセット', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final t in presetTopics)
+                          ActionChip(
+                            label: Text(t),
+                            onPressed: () => setState(() => _topic.text = t),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                      ),
+                      onPressed: _start,
+                      child: Text('FIGHT!', style: arcadeText(size: 28, color: Colors.black, outline: 0)),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 32),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.gold,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic),
-                  ),
-                  onPressed: _start,
-                  child: const Text('FIGHT!'),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

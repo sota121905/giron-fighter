@@ -28,8 +28,9 @@ class RoundStartOverlay extends StatefulWidget {
 }
 
 class _RoundStartOverlayState extends State<RoundStartOverlay> with SingleTickerProviderStateMixin {
-  static const _vsEnd = 0.45;
-  static const _roundEnd = 0.68;
+  // 全体 2.6 秒：VS 〜1.1 秒、ROUND 1 〜1.6 秒、そこで FIGHT!（すぐ話し始められるよう短め）
+  static const _vsEnd = 0.42;
+  static const _roundEnd = 0.62;
 
   late final AnimationController _c;
   bool _roundFired = false;
@@ -38,7 +39,7 @@ class _RoundStartOverlayState extends State<RoundStartOverlay> with SingleTicker
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 4400))
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))
       ..addListener(() {
         if (!_roundFired && _c.value >= _vsEnd) {
           _roundFired = true;

@@ -121,10 +121,8 @@ class BattleController extends Notifier<BattleState> {
     if (state.phase != BattlePhase.idle || state.log.isEmpty) return;
     final leftName = state.player(Side.left).name;
     final rightName = state.player(Side.right).name;
-    String swapNames(String s) => s
-        .replaceAll(leftName, '\u0000')
-        .replaceAll(rightName, leftName)
-        .replaceAll('\u0000', rightName);
+    String swapNames(String s) =>
+        s.replaceAll(leftName, '\u0000').replaceAll(rightName, leftName).replaceAll('\u0000', rightName);
 
     var s = BattleState.initial(topic: state.topic, leftName: leftName, rightName: rightName);
     for (var i = 0; i < state.log.length; i++) {

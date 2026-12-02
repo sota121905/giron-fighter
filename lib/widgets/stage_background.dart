@@ -89,9 +89,12 @@ class _StagePainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(w, y), line);
     }
     // 地平線のハイライト
-    canvas.drawLine(Offset(0, horizon), Offset(w, horizon), Paint()
-      ..color = const Color(0x88FFB37A)
-      ..strokeWidth = 2);
+    canvas.drawLine(
+        Offset(0, horizon),
+        Offset(w, horizon),
+        Paint()
+          ..color = const Color(0x88FFB37A)
+          ..strokeWidth = 2);
   }
 
   @override

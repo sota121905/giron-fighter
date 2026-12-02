@@ -55,17 +55,21 @@ class WebContinuousListener extends ContinuousListener {
     _onPartial = onPartial;
     _onUtterance = onUtterance;
     _onError = onError;
-    try {
-      final rec = _rec ??= _create();
-      _running = true;
-      _resetSegment();
-      rec.start();
-      return true;
-    } catch (e) {
-      debugPrint('web speech start failed: $e');
-      _running = false;
-      return false;
+    final rec = _rec ??= _create();
+    _running = true;
+    _resetSegment();
+    // 直前に止めたばかりだと「すでに開始している」エラーになることがあるので1回だけ待って再試行
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        rec.start();
+        return true;
+      } catch (e) {
+        debugPrint('web speech start failed (attempt $attempt): $e');
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
     }
+    _running = false;
+    return false;
   }
 
   web.SpeechRecognition _create() {

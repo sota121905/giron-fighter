@@ -79,43 +79,45 @@ class SpeakControls extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         // 押している間だけ録音する（「押して話す」モードのときだけ）
-        if (mode == InputMode.pushToTalk) Listener(
-          onPointerDown: idle ? (_) => _onPress(context, ref) : null,
-          // 状態の判定は stopRecording 側でするので常に渡す
-          onPointerUp: (_) => _onRelease(context, ref),
-          onPointerCancel: (_) => _onRelease(context, ref),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 76,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: recording ? color : color.withOpacity(idle ? 0.25 : 0.08),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: idle || recording ? color : Colors.white12, width: 3),
-              boxShadow: recording ? [BoxShadow(color: color.withOpacity(0.7), blurRadius: 24, spreadRadius: 2)] : null,
-            ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(recording ? Icons.graphic_eq : Icons.mic,
-                    size: 30, color: idle || recording ? Colors.white : Colors.white24),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    recording ? '話し中…離すと攻撃' : '押して話す',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: idle || recording ? Colors.white : Colors.white24,
+        if (mode == InputMode.pushToTalk)
+          Listener(
+            onPointerDown: idle ? (_) => _onPress(context, ref) : null,
+            // 状態の判定は stopRecording 側でするので常に渡す
+            onPointerUp: (_) => _onRelease(context, ref),
+            onPointerCancel: (_) => _onRelease(context, ref),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: 76,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: recording ? color : color.withOpacity(idle ? 0.25 : 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: idle || recording ? color : Colors.white12, width: 3),
+                boxShadow:
+                    recording ? [BoxShadow(color: color.withOpacity(0.7), blurRadius: 24, spreadRadius: 2)] : null,
+              ),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(recording ? Icons.graphic_eq : Icons.mic,
+                      size: 30, color: idle || recording ? Colors.white : Colors.white24),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      recording ? '話し中…離すと攻撃' : '押して話す',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: idle || recording ? Colors.white : Colors.white24,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 6),
         TextButton.icon(
           onPressed: idle ? () => _openTextInput(context, ref) : null,
@@ -166,9 +168,11 @@ class _SpeechBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 表示しないときは場所も取らない（狭い画面でファイターを大きく見せるため）
+    if (!visible) return const SizedBox.shrink();
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 150),
-      opacity: visible ? 1 : 0,
+      opacity: 1,
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         width: double.infinity,

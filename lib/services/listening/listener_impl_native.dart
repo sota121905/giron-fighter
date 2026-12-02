@@ -41,15 +41,17 @@ class NativeContinuousListener extends ContinuousListener {
     if (!_initialized) {
       _initialized = true;
       try {
-        final ok = await _speech.initialize(onStatus: _onStatus, onError: (e) {
-          debugPrint('speech error: ${e.errorMsg}');
-          if (e.errorMsg.contains('permission')) {
-            _running = false;
-            _onError?.call('マイクの使用が許可されていません');
-          } else {
-            _scheduleRestart();
-          }
-        });
+        final ok = await _speech.initialize(
+            onStatus: _onStatus,
+            onError: (e) {
+              debugPrint('speech error: ${e.errorMsg}');
+              if (e.errorMsg.contains('permission')) {
+                _running = false;
+                _onError?.call('マイクの使用が許可されていません');
+              } else {
+                _scheduleRestart();
+              }
+            });
         if (!ok) return false;
         final ids = (await _speech.locales()).map((l) => l.localeId);
         _localeId = ids.firstWhere((id) => id.toLowerCase().startsWith('ja'), orElse: () => 'ja_JP');

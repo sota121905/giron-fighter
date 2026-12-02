@@ -29,9 +29,13 @@ class ListeningState {
     this.muted = false,
     this.mode = SpeakerMode.turns,
     this.error,
+    this.armed = false,
   });
 
   final bool running;
+
+  /// FIGHT! のあとか。それまでは起動済みでも聞いたものを捨てる（開始演出中の準備運転）。
+  final bool armed;
 
   /// 聞き取り中の途中経過。
   final String partial;
@@ -48,6 +52,7 @@ class ListeningState {
     SpeakerMode? mode,
     String? error,
     bool clearError = false,
+    bool? armed,
   }) =>
       ListeningState(
         running: running ?? this.running,
@@ -55,11 +60,11 @@ class ListeningState {
         muted: muted ?? this.muted,
         mode: mode ?? this.mode,
         error: clearError ? null : (error ?? this.error),
+        armed: armed ?? this.armed,
       );
 }
 
-final listeningControllerProvider =
-    NotifierProvider<ListeningController, ListeningState>(ListeningController.new);
+final listeningControllerProvider = NotifierProvider<ListeningController, ListeningState>(ListeningController.new);
 
 /// 「自動で聞き取る」モードの司令塔。
 /// 聞き取った発言の話者を決め、順番に判定へ回す。
@@ -76,8 +81,14 @@ class ListeningController extends Notifier<ListeningState> {
 
   ContinuousListener get _listener => ref.read(continuousListenerProvider);
 
-  Future<void> start() async {
-    if (state.running) return;
+  /// 聞き取りを起動する。[armed] が false なら起動だけして、[arm] まで聞いたものを捨てる。
+  /// 音声認識の起動には時間がかかるので、バトル画面を開いた時点で準備しておく。
+  Future<void> start({bool armed = true}) async {
+    if (state.running) {
+      if (armed) arm();
+      return;
+    }
+    state = state.copyWith(armed: armed);
     final profiles = ref.read(voiceProfilesProvider);
     final meter = ref.read(voiceMeterProvider);
     var mode = SpeakerMode.turns;
@@ -89,7 +100,9 @@ class ListeningController extends Notifier<ListeningState> {
 
     _attachTts();
     final ok = await _listener.start(
-      onPartial: (t) => state = state.copyWith(partial: t),
+      onPartial: (t) {
+        if (state.armed) state = state.copyWith(partial: t);
+      },
       onUtterance: _onUtterance,
       onError: (m) => state = state.copyWith(error: m, running: false),
     );
@@ -101,26 +114,34 @@ class ListeningController extends Notifier<ListeningState> {
     );
   }
 
+  /// FIGHT! で聞き取りを有効にする。
+  void arm() {
+    if (state.armed) return;
+    state = state.copyWith(armed: true);
+    _updateMute();
+  }
+
   Future<void> stop() async {
     _queue.clear();
     _detachTts();
     await _listener.stop();
     ref.read(voiceMeterProvider).stop();
-    state = state.copyWith(running: false, partial: '', muted: false);
+    state = state.copyWith(running: false, partial: '', muted: false, armed: false);
   }
 
-  // 実況の読み上げ中は聞いたものを捨てる
+  // 実況の読み上げ中・開始前は聞いたものを捨てる
+  void _updateMute() {
+    final speaking = ref.read(ttsServiceProvider).speaking.value;
+    _listener.muted = speaking || !state.armed;
+    state = state.copyWith(muted: speaking, partial: (speaking || !state.armed) ? '' : null);
+  }
+
   void _attachTts() {
     _detachTts();
     final speaking = ref.read(ttsServiceProvider).speaking;
-    void update() {
-      _listener.muted = speaking.value;
-      state = state.copyWith(muted: speaking.value, partial: speaking.value ? '' : null);
-    }
-
-    speaking.addListener(update);
-    _ttsListener = () => speaking.removeListener(update);
-    update();
+    speaking.addListener(_updateMute);
+    _ttsListener = () => speaking.removeListener(_updateMute);
+    _updateMute();
   }
 
   void _detachTts() {
@@ -130,6 +151,7 @@ class ListeningController extends Notifier<ListeningState> {
 
   void _onUtterance(HeardUtterance u) {
     state = state.copyWith(partial: '');
+    if (!state.armed) return;
     final battle = ref.read(battleControllerProvider);
     if (battle.isOver) return;
     final side = decideSpeaker(u);

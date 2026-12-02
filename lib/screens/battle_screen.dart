@@ -44,6 +44,12 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
     final settings = ref.read(appSettingsProvider);
     _inputMode = settings.inputMode;
     _secondsLeft = settings.roundSeconds > 0 ? settings.roundSeconds : null;
+    // 音声認識の起動には時間がかかるので、開始演出の裏で起動だけしておく（FIGHT! で有効化）
+    if (_inputMode == InputMode.auto) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _listening.start(armed: false);
+      });
+    }
   }
 
   @override
@@ -55,12 +61,10 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
     super.dispose();
   }
 
-  void _onRound() => ref.read(effectsProvider).say('ラウンドワン');
-
   void _onFight() {
-    final effects = ref.read(effectsProvider);
-    effects.sfx(Sfx.fight);
-    effects.say('ファイト！');
+    // 掛け声は読み上げない（読み上げ中はマイクを止めるので、すぐ話し始められるように効果音だけ）
+    ref.read(effectsProvider).sfx(Sfx.fight);
+    if (_inputMode == InputMode.auto) _listening.start(armed: true);
     if (_secondsLeft != null) {
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted || ref.read(battleControllerProvider).isOver) return;
@@ -71,7 +75,6 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
         }
       });
     }
-    if (_inputMode == InputMode.auto) _listening.start();
   }
 
   /// 技が決まったとき：効果音と実況の読み上げ。
@@ -94,9 +97,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
     final effects = ref.read(effectsProvider);
     final winner = state.winner;
     final winnerLine = winner == null ? '引き分け！' : '勝者、${state.player(winner).name}！';
-    final line = state.timeUp
-        ? 'タイムアップ！ $winnerLine'
-        : '${state.lastHit?.result.commentary ?? ''} ケーオー！ $winnerLine';
+    final line = state.timeUp ? 'タイムアップ！ $winnerLine' : '${state.lastHit?.result.commentary ?? ''} ケーオー！ $winnerLine';
 
     Future.delayed(const Duration(milliseconds: 250), () => effects.sfx(Sfx.ko));
     // 演出の最低時間と、読み上げが終わるのを両方待つ（読み上げは最大10秒で打ち切り）
@@ -186,7 +187,6 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
           RoundStartOverlay(
             leftName: state.player(Side.left).name,
             rightName: state.player(Side.right).name,
-            onRound: _onRound,
             onFight: _onFight,
           ),
           if (state.isOver)

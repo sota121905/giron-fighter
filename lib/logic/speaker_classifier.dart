@@ -15,8 +15,7 @@ class SpeakerClassifier {
   static double _octaves(double a, double b) => (math.log(a / b) / math.ln2).abs();
 
   /// 2人の声の高さの差が判別に足りるか。
-  static bool profilesDistinguishable(double left, double right) =>
-      _octaves(left, right) >= minProfileGapOctaves;
+  static bool profilesDistinguishable(double left, double right) => _octaves(left, right) >= minProfileGapOctaves;
 
   /// [pitch] がどちらの声に近いか。判別できなければ null。
   static Side? classify({

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/service_providers.dart';
+import '../services/judge_service.dart';
+import '../services/llm_judge_service.dart';
 
 Future<void> showSettingsDialog(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _SettingsDialog());
@@ -87,11 +91,80 @@ class _SettingsDialog extends ConsumerWidget {
           Text('モデル: ${config.model}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
           Text('effort: ${config.effort} / タイムアウト: ${config.timeout.inSeconds}秒',
               style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          if (config.hasApiKey) const _ConnectionTest(),
         ],
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('閉じる')),
       ],
+    );
+  }
+}
+
+/// 本番と同じ呼び出しで Claude に1回判定させ、結果と所要時間を表示する（デモ前の確認用）。
+class _ConnectionTest extends ConsumerStatefulWidget {
+  const _ConnectionTest();
+
+  @override
+  ConsumerState<_ConnectionTest> createState() => _ConnectionTestState();
+}
+
+class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
+  bool _running = false;
+  String? _result;
+  bool _ok = false;
+
+  Future<void> _run() async {
+    setState(() {
+      _running = true;
+      _result = null;
+    });
+    final config = ref.read(appConfigProvider);
+    final sw = Stopwatch()..start();
+    try {
+      final r = await LlmJudgeService(config)
+          .judge(const JudgeRequest(
+            topic: 'ゼミ合宿は必要か',
+            speakerName: 'テスト',
+            opponentName: 'あいて',
+            text: 'それって本当に合宿じゃないとできないことですか？オンラインでも代わりになりませんか？',
+          ))
+          .timeout(config.timeout);
+      _ok = true;
+      _result = 'OK（${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)}秒）\n'
+          '${r.move.label} ${r.damage}ダメージ「${r.commentary}」';
+    } catch (e) {
+      _ok = false;
+      _result = e is TimeoutException ? '${config.timeout.inSeconds}秒以内に返ってきませんでした（本番ではオフライン判定になります）' : '失敗：$e';
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _running ? null : _run,
+            icon: _running
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.wifi_tethering),
+            label: const Text('LLM 接続テスト'),
+          ),
+          if (_result != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _result!,
+                style: TextStyle(fontSize: 12, color: _ok ? Colors.greenAccent : Colors.amberAccent),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

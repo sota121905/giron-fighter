@@ -23,10 +23,10 @@ class ListeningBar extends ConsumerWidget {
       icon = Icons.mic_off;
       color = Colors.amberAccent;
       text = l.error!;
-    } else if (!l.running) {
+    } else if (!l.running || !l.armed) {
       icon = Icons.mic_none;
       color = Colors.white38;
-      text = battle.isOver ? '' : 'まもなく聞き取りを始めます';
+      text = battle.isOver ? '' : (l.running ? '準備OK！ FIGHT! で聞き取り開始' : 'マイクを準備しています…');
     } else if (l.muted) {
       icon = Icons.campaign;
       color = AppColors.gold;
@@ -42,9 +42,7 @@ class ListeningBar extends ConsumerWidget {
     } else {
       icon = Icons.mic;
       color = Colors.greenAccent;
-      final who = l.mode == SpeakerMode.turns
-          ? '（次は ${battle.player(controller.nextTurn).name} の番）'
-          : '（声で話者を判別中）';
+      final who = l.mode == SpeakerMode.turns ? '（次は ${battle.player(controller.nextTurn).name} の番）' : '（声で話者を判別中）';
       text = '聞いています $who';
     }
 
@@ -63,8 +61,7 @@ class ListeningBar extends ConsumerWidget {
           Expanded(
             child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: color)),
           ),
-          if (l.error != null)
-            TextButton(onPressed: controller.start, child: const Text('再試行')),
+          if (l.error != null) TextButton(onPressed: controller.start, child: const Text('再試行')),
         ],
       ),
     );

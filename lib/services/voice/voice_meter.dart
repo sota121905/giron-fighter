@@ -26,9 +26,7 @@ abstract class VoiceMeter {
 
   /// [from]〜[to] の有声フレームの声の高さの中央値。
   double? medianPitch(DateTime from, DateTime to) => PitchDetector.median(
-        frames
-            .where((f) => f.pitch != null && !f.time.isBefore(from) && !f.time.isAfter(to))
-            .map((f) => f.pitch!),
+        frames.where((f) => f.pitch != null && !f.time.isBefore(from) && !f.time.isAfter(to)).map((f) => f.pitch!),
       );
 }
 

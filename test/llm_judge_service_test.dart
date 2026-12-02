@@ -94,6 +94,36 @@ void main() {
       );
     });
 
+    test('400 なら任意項目を外した最小構成で1回だけ送り直す', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final headers = <Map<String, String>>[];
+      final service = LlmJudgeService(config, client: MockClient((req) async {
+        bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+        headers.add(req.headers);
+        if (bodies.length == 1) {
+          return http.Response('{"type":"error","error":{"type":"invalid_request_error","message":"bad field"}}', 400);
+        }
+        return apiResponse('{"move":"jab","damage":5,"commentary":"ok","reason":"r"}');
+      }));
+      final r = await service.judge(request);
+      expect(r.move, MoveType.jab);
+      expect(bodies, hasLength(2));
+      expect(bodies[0].containsKey('output_config'), isTrue);
+      expect(bodies[1].containsKey('output_config'), isFalse);
+      expect(bodies[1].containsKey('fallbacks'), isFalse);
+      expect(headers[1].containsKey('anthropic-beta'), isFalse);
+    });
+
+    test('最小構成でも 400 なら JudgeException', () async {
+      var calls = 0;
+      final service = LlmJudgeService(config, client: MockClient((_) async {
+        calls++;
+        return http.Response('{"error":{"message":"model not found"}}', 400);
+      }));
+      await expectLater(service.judge(request), throwsA(isA<JudgeException>()));
+      expect(calls, 2);
+    });
+
     test('refusal は JudgeException', () async {
       final service = LlmJudgeService(config, client: MockClient((_) async => apiResponse('', stopReason: 'refusal')));
       expect(() => service.judge(request), throwsA(isA<JudgeException>()));
