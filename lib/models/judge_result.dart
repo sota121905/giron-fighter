@@ -1,7 +1,14 @@
 import 'move_type.dart';
 
 /// 判定がどこから来たか。
-enum JudgeSource { llm, offline, debug }
+enum JudgeSource {
+  llm('AI判定'),
+  offline('簡易判定'),
+  debug('デバッグ');
+
+  const JudgeSource(this.label);
+  final String label;
+}
 
 /// 1発言に対する判定結果。
 class JudgeResult {

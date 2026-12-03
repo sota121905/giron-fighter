@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -9,11 +10,55 @@ import '../models/judge_result.dart';
 import '../models/move_type.dart';
 import 'judge_service.dart';
 
+/// LLM 判定の失敗の種類。
+enum JudgeErrorKind { noKey, http, timeout, network, refusal, parse }
+
 class JudgeException implements Exception {
-  JudgeException(this.message);
+  JudgeException(this.message, {this.kind = JudgeErrorKind.parse, this.statusCode});
   final String message;
+  final JudgeErrorKind kind;
+  final int? statusCode;
+
   @override
-  String toString() => 'JudgeException: $message';
+  String toString() => 'JudgeException(${kind.name}${statusCode != null ? ' $statusCode' : ''}): $message';
+
+  /// 画面に出す短い説明。[TimeoutException] なども受け付ける。
+  static String describe(Object e, {Duration? timeout}) {
+    if (e is TimeoutException) {
+      return 'タイムアウト（${timeout?.inSeconds ?? '?'}秒以内に返事なし）';
+    }
+    if (e is JudgeException) {
+      return switch (e.kind) {
+        JudgeErrorKind.noKey => 'APIキー未設定',
+        JudgeErrorKind.http => 'HTTP ${e.statusCode}: ${e.message}',
+        JudgeErrorKind.timeout => 'タイムアウト',
+        JudgeErrorKind.network => 'ネットワーク/CORSエラー: ${e.message}',
+        JudgeErrorKind.refusal => 'モデルが判定を拒否',
+        JudgeErrorKind.parse => '応答を読めない: ${e.message}',
+      };
+    }
+    return e.toString();
+  }
+}
+
+/// 接続テストで原因を切り分けるためのリクエスト構成。
+enum RequestVariant {
+  full('全部入り'),
+  noFallbacks('fallbacksなし'),
+  noStructured('構造化出力なし'),
+  minimal('最小構成');
+
+  const RequestVariant(this.label);
+  final String label;
+
+  /// `fallbacks` と `anthropic-beta` を付けるか。
+  bool get useFallbacks => this == full || this == noStructured;
+
+  /// `output_config.format`（JSON スキーマ）を付けるか。
+  bool get useStructured => this == full || this == noFallbacks;
+
+  /// `output_config.effort` を付けるか。
+  bool get useEffort => this != minimal;
 }
 
 /// Claude (Anthropic Messages API) で判定する。
@@ -107,51 +152,70 @@ class LlmJudgeService implements JudgeService {
     return b.toString();
   }
 
-  /// [minimal] は、モデルや API 側が任意の項目（fallbacks・構造化出力・effort）を
-  /// 受け付けなかったときの再送用。JSON の形はシステムプロンプトの指示とパーサで担保する。
-  Map<String, Object> buildBody(JudgeRequest req, {bool minimal = false}) => {
+  bool _fallbacksFor(RequestVariant v) => v.useFallbacks && _fallbackModels.contains(config.model);
+
+  /// [variant] で任意の項目（fallbacks・構造化出力・effort）を外せる。
+  /// 外した場合も JSON の形はシステムプロンプトの指示とパーサで担保する。
+  Map<String, Object> buildBody(JudgeRequest req, {RequestVariant variant = RequestVariant.full}) => {
         'model': config.model,
         'max_tokens': 4000,
         'system': systemPrompt,
         'messages': [
           {'role': 'user', 'content': buildUserMessage(req)},
         ],
-        if (!minimal)
+        if (variant.useEffort || variant.useStructured)
           'output_config': {
-            'effort': config.effort,
-            'format': {'type': 'json_schema', 'schema': outputSchema},
+            if (variant.useEffort) 'effort': config.effort,
+            if (variant.useStructured) 'format': {'type': 'json_schema', 'schema': outputSchema},
           },
-        if (!minimal && _fallbackModels.contains(config.model)) 'fallbacks': 'default',
+        if (_fallbacksFor(variant)) 'fallbacks': 'default',
       };
 
-  Map<String, String> _headers({required bool minimal}) => {
+  Map<String, String> buildHeaders({RequestVariant variant = RequestVariant.full}) => {
         'content-type': 'application/json',
         'x-api-key': config.apiKey,
         'anthropic-version': apiVersion,
         // Web（ブラウザ）から直接呼ぶために必要。キーがブラウザに渡る点に注意。
         'anthropic-dangerous-direct-browser-access': 'true',
-        if (!minimal && _fallbackModels.contains(config.model)) 'anthropic-beta': _fallbackBeta,
+        if (_fallbacksFor(variant)) 'anthropic-beta': _fallbackBeta,
       };
 
   @override
-  Future<JudgeResult> judge(JudgeRequest request) async {
-    if (!config.hasApiKey) throw JudgeException('APIキーが設定されていません');
+  Future<JudgeResult> judge(JudgeRequest request) => judgeWith(request);
 
-    Future<http.Response> send({required bool minimal}) => _client.post(
+  /// [variant] の構成で判定する。[retryMinimal] なら 400 のとき最小構成で1回送り直す。
+  Future<JudgeResult> judgeWith(
+    JudgeRequest request, {
+    RequestVariant variant = RequestVariant.full,
+    bool retryMinimal = true,
+  }) async {
+    if (!config.hasApiKey) throw JudgeException('APIキーが設定されていません', kind: JudgeErrorKind.noKey);
+
+    Future<http.Response> send(RequestVariant v) async {
+      try {
+        return await _client.post(
           Uri.parse(config.apiUrl),
-          headers: _headers(minimal: minimal),
-          body: jsonEncode(buildBody(request, minimal: minimal)),
+          headers: buildHeaders(variant: v),
+          body: jsonEncode(buildBody(request, variant: v)),
         );
+      } on http.ClientException catch (e) {
+        // Web では CORS で弾かれたときもここに来る（中身は "XMLHttpRequest error." だけ）
+        debugPrint('LLM network error (${v.name}): ${e.message}');
+        throw JudgeException(e.message, kind: JudgeErrorKind.network);
+      }
+    }
 
-    var response = await send(minimal: false);
+    var response = await send(variant);
     // 400 は「この項目は使えない」系のことが多いので、最小構成で1回だけ送り直す
-    if (response.statusCode == 400) {
-      debugPrint('LLM 400, retrying minimal: ${_errorMessage(response)}');
-      response = await send(minimal: true);
+    if (response.statusCode == 400 && retryMinimal && variant != RequestVariant.minimal) {
+      debugPrint('LLM 400 (${variant.name}), retrying minimal: ${_errorMessage(response)}');
+      response = await send(RequestVariant.minimal);
     }
 
     if (response.statusCode != 200) {
-      throw JudgeException('HTTP ${response.statusCode}: ${_errorMessage(response)}');
+      final msg = _errorMessage(response);
+      debugPrint('LLM HTTP ${response.statusCode}: $msg');
+      throw JudgeException(msg, kind: JudgeErrorKind.http, statusCode: response.statusCode);
     }
 
     final Object? decoded;
@@ -163,7 +227,9 @@ class LlmJudgeService implements JudgeService {
     if (decoded is! Map<String, dynamic>) throw JudgeException('想定外のレスポンス');
 
     final stopReason = decoded['stop_reason'];
-    if (stopReason == 'refusal') throw JudgeException('モデルが判定を拒否しました');
+    if (stopReason == 'refusal') {
+      throw JudgeException('モデルが判定を拒否しました', kind: JudgeErrorKind.refusal);
+    }
 
     final content = decoded['content'];
     final text = content is List
@@ -182,7 +248,9 @@ class LlmJudgeService implements JudgeService {
   static String _errorMessage(http.Response r) {
     try {
       final m = jsonDecode(utf8.decode(r.bodyBytes));
-      return (m['error']?['message'] ?? r.reasonPhrase ?? '').toString();
+      final type = m['error']?['type'];
+      final message = (m['error']?['message'] ?? r.reasonPhrase ?? '').toString();
+      return type == null ? message : '$type: $message';
     } catch (_) {
       return r.reasonPhrase ?? '';
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../models/move_type.dart';
 import '../models/utterance.dart';
+import 'source_badge.dart';
 
 /// 技が決まったときに中央にドンと出るテロップ。
 class MoveTelop extends StatefulWidget {
@@ -88,6 +89,8 @@ class _MoveTelopState extends State<MoveTelop> with SingleTickerProviderStateMix
                       shadows: outlineShadows(width: 3),
                     ),
                   ),
+                  const SizedBox(height: 2),
+                  SourceBadge(source: hit.result.source, fontSize: 12),
                   if (hit.comboCount >= 2)
                     Text(
                       '${hit.comboCount} HIT COMBO!',

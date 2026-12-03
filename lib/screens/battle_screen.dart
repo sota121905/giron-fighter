@@ -124,7 +124,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(notice.message),
-          duration: const Duration(seconds: 2),
+          duration: const Duration(seconds: 4),
           behavior: SnackBarBehavior.floating,
         ));
     });
@@ -148,6 +148,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
                   child: Column(
                     children: [
                       BattleHud(state: state, secondsLeft: _secondsLeft),
+                      _JudgeModeChip(label: ref.watch(judgeModeLabelProvider)),
                       Expanded(
                         child: Stack(
                           alignment: Alignment.center,
@@ -196,6 +197,28 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
               winnerColor: winner == null ? Colors.white : AppColors.of(winner),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 今の判定モード（AI判定／簡易判定）を HUD の下に小さく出す。
+class _JudgeModeChip extends StatelessWidget {
+  const _JudgeModeChip({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = label.startsWith('AI');
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          color: ai ? const Color(0xFF64FFDA) : const Color(0xFFFFB74D),
+          shadows: outlineShadows(),
+        ),
       ),
     );
   }

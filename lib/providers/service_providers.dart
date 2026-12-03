@@ -109,11 +109,21 @@ final judgeServiceProvider = Provider<JudgeService>((ref) {
     fallback: offline,
     timeout: config.timeout,
     onFallback: (e) {
-      ref.read(judgeNoticeProvider.notifier).state = JudgeNotice('LLMに接続できないためオフライン判定にしました');
+      final why = JudgeException.describe(e, timeout: config.timeout);
+      ref.read(judgeNoticeProvider.notifier).state = JudgeNotice('AI判定に失敗 → 簡易判定にしました\n$why');
       // ignore: avoid_print
-      print('LLM judge failed: $e');
+      print('LLM judge failed (model=${config.model}): $why\n  raw: $e');
     },
   );
+});
+
+/// 今の判定モード。バトル画面に常に出して、キー未設定などにすぐ気づけるようにする。
+final judgeModeLabelProvider = Provider<String>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final offline = ref.watch(appSettingsProvider.select((s) => s.offlineMode));
+  if (!config.hasApiKey) return '簡易判定（APIキー未設定）';
+  if (offline) return '簡易判定（オフラインモード）';
+  return 'AI判定（${config.model}）';
 });
 
 final speechServiceProvider = Provider((_) => SpeechService());

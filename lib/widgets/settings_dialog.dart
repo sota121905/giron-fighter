@@ -101,7 +101,8 @@ class _SettingsDialog extends ConsumerWidget {
   }
 }
 
-/// 本番と同じ呼び出しで Claude に1回判定させ、結果と所要時間を表示する（デモ前の確認用）。
+/// Claude に判定させて結果と所要時間を表示する（デモ前の確認用）。
+/// リクエストの任意項目を1つずつ外した4つの構成を順に試し、どれが失敗の原因かを切り分ける。
 class _ConnectionTest extends ConsumerStatefulWidget {
   const _ConnectionTest();
 
@@ -111,38 +112,55 @@ class _ConnectionTest extends ConsumerStatefulWidget {
 
 class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
   bool _running = false;
-  String? _result;
-  bool _ok = false;
+  final _results = <RequestVariant, ({bool ok, String text})>{};
+
+  static const _request = JudgeRequest(
+    topic: 'ゼミ合宿は必要か',
+    speakerName: 'テスト',
+    opponentName: 'あいて',
+    text: 'それって本当に合宿じゃないとできないことですか？オンラインでも代わりになりませんか？',
+  );
 
   Future<void> _run() async {
     setState(() {
       _running = true;
-      _result = null;
+      _results.clear();
     });
     final config = ref.read(appConfigProvider);
-    final sw = Stopwatch()..start();
-    try {
-      final r = await LlmJudgeService(config)
-          .judge(const JudgeRequest(
-            topic: 'ゼミ合宿は必要か',
-            speakerName: 'テスト',
-            opponentName: 'あいて',
-            text: 'それって本当に合宿じゃないとできないことですか？オンラインでも代わりになりませんか？',
-          ))
-          .timeout(config.timeout);
-      _ok = true;
-      _result = 'OK（${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)}秒）\n'
-          '${r.move.label} ${r.damage}ダメージ「${r.commentary}」';
-    } catch (e) {
-      _ok = false;
-      _result = e is TimeoutException ? '${config.timeout.inSeconds}秒以内に返ってきませんでした（本番ではオフライン判定になります）' : '失敗：$e';
-    } finally {
-      if (mounted) setState(() => _running = false);
+    final service = LlmJudgeService(config);
+    for (final v in RequestVariant.values) {
+      final sw = Stopwatch()..start();
+      ({bool ok, String text}) r;
+      try {
+        final res = await service.judgeWith(_request, variant: v, retryMinimal: false).timeout(config.timeout);
+        final sec = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
+        r = (ok: true, text: 'OK $sec秒  ${res.move.label} ${res.damage}「${res.commentary}」');
+      } catch (e) {
+        r = (ok: false, text: '失敗：${JudgeException.describe(e, timeout: config.timeout)}');
+      }
+      // ignore: avoid_print
+      print('connection test [${v.name}] ${r.text}');
+      if (!mounted) return;
+      setState(() => _results[v] = r);
     }
+    if (mounted) setState(() => _running = false);
+  }
+
+  String? get _diagnosis {
+    if (_results.length < RequestVariant.values.length) return null;
+    final full = _results[RequestVariant.full]!.ok;
+    if (full) return '本番の構成（全部入り）で動いています。';
+    if (_results.values.every((r) => !r.ok)) {
+      return 'どの構成でも失敗。キー・ネットワーク・タイムアウトを確認してください。';
+    }
+    if (_results[RequestVariant.noFallbacks]!.ok) return 'fallbacks が原因のようです。';
+    if (_results[RequestVariant.noStructured]!.ok) return '構造化出力が原因のようです。';
+    return '任意項目のどれかが原因のようです（最小構成なら動きます）。';
   }
 
   @override
   Widget build(BuildContext context) {
+    final diagnosis = _diagnosis;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -153,15 +171,20 @@ class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
             icon: _running
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.wifi_tethering),
-            label: const Text('LLM 接続テスト'),
+            label: const Text('LLM 接続テスト（4構成）'),
           ),
-          if (_result != null)
+          for (final e in _results.entries)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${e.key.label}：${e.value.text}',
+                style: TextStyle(fontSize: 12, color: e.value.ok ? Colors.greenAccent : Colors.amberAccent),
+              ),
+            ),
+          if (diagnosis != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                _result!,
-                style: TextStyle(fontSize: 12, color: _ok ? Colors.greenAccent : Colors.amberAccent),
-              ),
+              child: Text(diagnosis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
             ),
         ],
       ),
@@ -170,9 +193,4 @@ class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
 }
 
 /// 現在の判定モードを短く表す。
-String judgeModeLabel(WidgetRef ref) {
-  final config = ref.watch(appConfigProvider);
-  final settings = ref.watch(appSettingsProvider);
-  if (settings.offlineMode || !config.hasApiKey) return '判定：オフライン';
-  return '判定：Claude（${config.model}）';
-}
+String judgeModeLabel(WidgetRef ref) => '判定：${ref.watch(judgeModeLabelProvider)}';

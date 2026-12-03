@@ -134,6 +134,71 @@ void main() {
       expect(() => service.judge(request), throwsA(isA<JudgeException>()));
     });
 
+    test('接続テスト用の構成ごとに任意項目を外せる', () {
+      final s = LlmJudgeService(config);
+      Map<String, dynamic> body(RequestVariant v) => s.buildBody(request, variant: v);
+
+      expect(body(RequestVariant.full)['fallbacks'], 'default');
+      expect(body(RequestVariant.full)['output_config'], containsPair('format', isNotNull));
+      expect(s.buildHeaders()['anthropic-beta'], isNotNull);
+
+      expect(body(RequestVariant.noFallbacks).containsKey('fallbacks'), isFalse);
+      expect(body(RequestVariant.noFallbacks)['output_config'], containsPair('format', isNotNull));
+      expect(s.buildHeaders(variant: RequestVariant.noFallbacks).containsKey('anthropic-beta'), isFalse);
+
+      expect(body(RequestVariant.noStructured)['fallbacks'], 'default');
+      expect((body(RequestVariant.noStructured)['output_config'] as Map).containsKey('format'), isFalse);
+      expect(body(RequestVariant.noStructured)['output_config'], containsPair('effort', 'low'));
+
+      expect(body(RequestVariant.minimal).containsKey('output_config'), isFalse);
+      expect(body(RequestVariant.minimal).containsKey('fallbacks'), isFalse);
+      expect(s.buildHeaders(variant: RequestVariant.minimal).containsKey('anthropic-beta'), isFalse);
+    });
+
+    test('retryMinimal: false なら 400 でも送り直さない', () async {
+      var calls = 0;
+      final service = LlmJudgeService(config, client: MockClient((_) async {
+        calls++;
+        return http.Response('{"error":{"type":"invalid_request_error","message":"bad"}}', 400);
+      }));
+      await expectLater(
+        service.judgeWith(request, retryMinimal: false),
+        throwsA(isA<JudgeException>().having((e) => e.statusCode, 'status', 400)),
+      );
+      expect(calls, 1);
+    });
+
+    test('失敗の種類が分かる（HTTP・ネットワーク・拒否・キーなし）', () async {
+      Future<JudgeException> fail(LlmJudgeService s) async {
+        try {
+          await s.judge(request);
+        } on JudgeException catch (e) {
+          return e;
+        }
+        throw StateError('should fail');
+      }
+
+      final http401 = await fail(LlmJudgeService(config,
+          client: MockClient((_) async => http.Response(
+              '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', 401))));
+      expect(http401.kind, JudgeErrorKind.http);
+      expect(http401.statusCode, 401);
+      expect(JudgeException.describe(http401), 'HTTP 401: authentication_error: invalid x-api-key');
+
+      final net = await fail(LlmJudgeService(config,
+          client: MockClient((_) async => throw http.ClientException('XMLHttpRequest error.'))));
+      expect(net.kind, JudgeErrorKind.network);
+      expect(JudgeException.describe(net), contains('CORS'));
+
+      final refusal = await fail(LlmJudgeService(config, client: MockClient((_) async => apiResponse('', stopReason: 'refusal'))));
+      expect(refusal.kind, JudgeErrorKind.refusal);
+
+      const noKey = AppConfig(apiKey: '', model: 'm', apiUrl: 'u', effort: 'low', timeout: Duration(seconds: 1));
+      expect((await fail(LlmJudgeService(noKey))).kind, JudgeErrorKind.noKey);
+
+      expect(JudgeException.describe(TimeoutException('t'), timeout: const Duration(seconds: 12)), contains('12秒'));
+    });
+
     test('API キーがなければ送信しない', () async {
       var called = false;
       const noKey = AppConfig(apiKey: '', model: 'm', apiUrl: 'u', effort: 'low', timeout: Duration(seconds: 1));

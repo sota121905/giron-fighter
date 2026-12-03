@@ -8,6 +8,7 @@ import '../models/move_type.dart';
 import '../models/side.dart';
 import '../models/utterance.dart';
 import '../providers/battle_controller.dart';
+import '../widgets/source_badge.dart';
 import '../widgets/stage_background.dart';
 import 'setup_screen.dart';
 
@@ -211,6 +212,8 @@ class _LogTile extends StatelessWidget {
               Text('#${u.id} ', style: const TextStyle(color: Colors.white54)),
               Text(state.player(u.speaker).name, style: TextStyle(color: speakerColor, fontWeight: FontWeight.bold)),
               const Spacer(),
+              SourceBadge(source: u.result.source),
+              const SizedBox(width: 8),
               Text(
                 '${move.label}  ${u.target == u.speaker ? '自分に' : ''}-${u.appliedDamage}'
                 '${u.comboCount >= 2 ? '  (${u.comboCount}コンボ)' : ''}',
