@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_theme.dart';
 import '../models/battle_state.dart';
+import '../models/judge_result.dart';
 import '../models/side.dart';
 import '../providers/battle_controller.dart';
 import '../providers/listening_controller.dart';
@@ -148,7 +149,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
                   child: Column(
                     children: [
                       BattleHud(state: state, secondsLeft: _secondsLeft),
-                      _JudgeModeChip(label: ref.watch(judgeModeLabelProvider)),
+                      _JudgeModeChip(label: _judgeStatus(ref.watch(judgeModeLabelProvider), state)),
                       Expanded(
                         child: Stack(
                           alignment: Alignment.center,
@@ -200,6 +201,15 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
       ),
     );
   }
+}
+
+/// 設定上のモードに、直前の発言が実際にどちらで判定されたかを足す。
+/// （「AI判定」の設定でも、API エラー時は簡易判定に切り替わっているため）
+String _judgeStatus(String mode, BattleState state) {
+  if (!mode.startsWith('AI判定')) return mode;
+  final realJudged = state.log.where((u) => u.result.source != JudgeSource.debug);
+  if (realJudged.isEmpty) return '$mode・未確認';
+  return realJudged.last.result.source == JudgeSource.llm ? '$mode・OK' : 'AI判定に失敗中 → 簡易判定で代用';
 }
 
 /// 今の判定モード（AI判定／簡易判定）を HUD の下に小さく出す。
