@@ -45,10 +45,16 @@ void main() {
   });
 
   test('お題・直前の発言と関係が薄い発言は低評価', () {
-    // 短めなら jab の最低
-    final short = rules.judge(req('親睦が深まるという前提がそもそも怪しいと思います'));
+    // キーワードなしで短めなら jab の最低
+    final short = rules.judge(req('昨日はカレーを食べました'));
     expect(short.move, MoveType.jab);
     expect(short.quality, 1);
+    // キーワードがあれば技は認めるが、関係がある発言より quality が1低い
+    final offTopic = rules.judge(req('親睦が深まるという前提がそもそも怪しいと思います'));
+    final onTopic = rules.judge(req('合宿で親睦が深まるという前提がそもそも怪しいと思います'));
+    expect(offTopic.move, MoveType.counter);
+    expect(offTopic.quality, onTopic.quality! - 1);
+    expect(offTopic.reason, contains('関係は薄め'));
     // 長い脱線は自滅
     final long = rules.judge(req('昨日の夕飯はカレーライスで、とても美味しかったので来週も同じ店に行く予定を立てています'));
     expect(long.move, MoveType.selfDamage);

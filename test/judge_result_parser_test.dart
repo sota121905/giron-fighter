@@ -53,10 +53,10 @@ void main() {
     });
 
     test('古い形式（damage だけ）は近い quality に読み替える', () {
-      // counter の表は [7, 9, 12, 15, 18]
-      expect(JudgeResultParser.parse('{"move":"counter","damage":22}')!.quality, 5);
-      expect(JudgeResultParser.parse('{"move":"counter","damage":12}')!.quality, 3);
-      expect(JudgeResultParser.parse('{"move":"counter","damage":"9ダメージ"}')!.quality, 2);
+      // counter の表は [11, 14, 18, 23, 28]
+      expect(JudgeResultParser.parse('{"move":"counter","damage":29}')!.quality, 5);
+      expect(JudgeResultParser.parse('{"move":"counter","damage":17}')!.quality, 3);
+      expect(JudgeResultParser.parse('{"move":"counter","damage":"14ダメージ"}')!.quality, 2);
       expect(JudgeResultParser.parse('{"move":"jab","damage":-7}')!.quality, 1);
     });
 
@@ -101,9 +101,9 @@ void main() {
     });
 
     test('壊れた古い形式（damage だけ）も拾う', () {
-      final r = JudgeResultParser.parse('{"move":"combo","damage":12,"commentary":"つなげ')!;
+      final r = JudgeResultParser.parse('{"move":"combo","damage":18,"commentary":"つなげ')!;
       expect(r.move, MoveType.combo);
-      expect(r.quality, 5); // combo の表は [5, 6, 8, 10, 12]
+      expect(r.quality, 5); // combo の表は [7, 9, 12, 15, 18]
     });
 
     test('エスケープされた引用符を含む', () {

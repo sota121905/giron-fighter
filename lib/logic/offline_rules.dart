@@ -9,7 +9,8 @@ import '../services/judge_service.dart';
 ///
 /// 優先順位:
 /// 1. 自滅：悪口 > でたらめ > 繰り返し > 短すぎ
-/// 2. お題・直前の発言と関係が薄い：長文なら自滅、それ以外は jab の最低
+/// 2. お題・直前の発言と関係が薄く、キーワードもない：長文なら自滅、それ以外は jab の最低
+///    （関係が薄くてもキーワードがあれば技は認め、quality を1下げる）
 /// 3. カウンター（問いかけ・指摘の言葉）> 強パンチ（根拠）> コンボ（拾って発展）> 弱パンチ
 ///
 /// 長さだけでは評価しない。長さのおまけ（quality +1）は、キーワードに当たった発言だけにつける。
@@ -79,27 +80,35 @@ class OfflineRules {
     final opponentOverlap = opponentText == null ? 0 : sharedContent(text, opponentText);
     final related = isRelated(req) || mentionsOpponent;
 
-    if (!related) {
-      if (length >= offTopicLength && !hasKeyword) {
+    if (!related && !hasKeyword) {
+      if (length >= offTopicLength) {
         return _result(MoveType.selfDamage, 2, req, 'お題と関係が薄い');
       }
       return _result(MoveType.jab, 1, req, 'お題との関係が薄い');
     }
 
+    // 関係が薄くても、問いかけや根拠のキーワードがあれば技は認めて quality を1下げる。
+    // （お題の言葉を言い換えただけの発言や、音声認識の聞き間違いで厳しくなりすぎないように）
+    final offTopicPenalty = related ? 0 : 1;
+    final note = related ? '' : '（お題との関係は薄め）';
     final detail = length >= detailLength ? 1 : 0;
     final picksUpOpponent = opponentOverlap >= 2 || mentionsOpponent;
 
     if (counterHits > 0) {
-      final q = 2 + (evidenceHits > 0 ? 1 : 0) + (picksUpOpponent ? 1 : 0) + detail;
-      return _result(MoveType.counter, q, req, '相手の前提を突く問いかけ');
+      final q = 2 + (evidenceHits > 0 ? 1 : 0) + (picksUpOpponent ? 1 : 0) + detail - offTopicPenalty;
+      return _result(MoveType.counter, q, req, '相手の前提を突く問いかけ$note');
     }
     if (evidenceHits > 0) {
-      final q = 2 + (numberPattern.hasMatch(text) ? 1 : 0) + (evidenceHits >= 2 ? 1 : 0) + detail;
-      return _result(MoveType.strongPunch, q, req, '根拠・具体例あり');
+      final q =
+          2 + (numberPattern.hasMatch(text) ? 1 : 0) + (evidenceHits >= 2 ? 1 : 0) + detail - offTopicPenalty;
+      return _result(MoveType.strongPunch, q, req, '根拠・具体例あり$note');
     }
     if ((buildHits > 0 || mentionsOpponent) && req.history.isNotEmpty) {
-      final q = 2 + (picksUpOpponent ? 1 : 0) + detail;
-      return _result(MoveType.combo, q, req, '前の意見を拾って発展');
+      final q = 2 + (picksUpOpponent ? 1 : 0) + detail - offTopicPenalty;
+      return _result(MoveType.combo, q, req, '前の意見を拾って発展$note');
+    }
+    if (!related) {
+      return _result(MoveType.jab, 1, req, 'お題との関係が薄い');
     }
     // キーワードなし：長さのおまけはつけない
     return _result(MoveType.jab, 2, req, '普通の意見');
