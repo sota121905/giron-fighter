@@ -108,7 +108,7 @@ void main() {
     expect(long.damage, greaterThan(short.damage));
   });
 
-  test('ダメージは 0〜30 に収まる', () {
+  test('ダメージは 0〜maxDamage に収まる', () {
     for (final t in ['？？？？？？？？？？' * 20, 'データ' * 50]) {
       final d = rules.judge(req(t)).damage;
       expect(d, inInclusiveRange(0, JudgeResult.maxDamage));

@@ -14,12 +14,13 @@ class DamageTable {
 
   /// quality 1〜5 に対応する素のダメージ。
   static const Map<MoveType, List<int>> base = {
-    // HP 100 に対して、良い発言（quality 4）が5〜8発ほどで K.O. になる強さ。
-    MoveType.jab: [3, 5, 7, 9, 12],
-    MoveType.strongPunch: [9, 12, 16, 20, 24],
-    MoveType.counter: [11, 14, 18, 23, 28],
-    MoveType.combo: [7, 9, 12, 15, 18],
-    MoveType.selfDamage: [5, 7, 10, 13, 16],
+    // デモ向けに短期決戦：HP 100 に対して、良い発言（quality 4）が3発前後で K.O. になる強さ。
+    // じっくり遊ぶなら全体を半分くらいにする。
+    MoveType.jab: [6, 9, 12, 16, 20],
+    MoveType.strongPunch: [16, 22, 28, 34, 40],
+    MoveType.counter: [20, 26, 32, 40, 48],
+    MoveType.combo: [12, 16, 20, 25, 30],
+    MoveType.selfDamage: [8, 12, 16, 20, 25],
   };
 
   static int clampQuality(int q) => q.clamp(minQuality, maxQuality);

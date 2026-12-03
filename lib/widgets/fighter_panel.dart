@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../models/battle_state.dart';
+import '../models/judge_result.dart';
 import '../models/side.dart';
 import 'fighter_avatar.dart';
 import 'hit_spark.dart';
@@ -53,7 +54,7 @@ class FighterPanel extends StatelessWidget {
                   HitSpark(
                     trigger: hitTrigger,
                     color: last?.result.move.color ?? Colors.white,
-                    power: ((last?.appliedDamage ?? 0) / 30).clamp(0.0, 1.0),
+                    power: ((last?.appliedDamage ?? 0) / JudgeResult.maxDamage).clamp(0.0, 1.0),
                   ),
                 ],
               ),

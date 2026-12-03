@@ -31,8 +31,8 @@ void main() {
       expect(s.log.single.target, Side.right);
     });
 
-    test('ダメージは 0〜30 に収める', () {
-      expect(hit(s0, Side.left, MoveType.jab, 999).player(Side.right).hp, 70);
+    test('ダメージは 0〜maxDamage に収める', () {
+      expect(hit(s0, Side.left, MoveType.jab, 999).player(Side.right).hp, 100 - JudgeResult.maxDamage);
       expect(hit(s0, Side.left, MoveType.jab, -5).player(Side.right).hp, 100);
     });
 

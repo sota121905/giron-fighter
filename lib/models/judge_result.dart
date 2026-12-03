@@ -41,7 +41,7 @@ class JudgeResult {
     );
   }
 
-  static const int maxDamage = 30;
+  static const int maxDamage = 50;
 
   final MoveType move;
 
