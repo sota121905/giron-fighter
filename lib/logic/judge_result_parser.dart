@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/judge_result.dart';
+import 'damage_table.dart';
 import '../models/move_type.dart';
 
 /// LLM の出力を [JudgeResult] にする。壊れた JSON にも寛容に対応する。
@@ -10,8 +11,8 @@ import '../models/move_type.dart';
 /// 3. 失敗したら正規表現で各フィールドを拾う
 /// 4. move が取れなければ null（呼び出し側でオフライン判定に切り替える）
 ///
-/// 値の補正: 未知の move → jab、damage は 0〜30 に収める（文字列や小数も可）、
-/// commentary が空なら定型文。
+/// 値の補正: 未知の move → jab、quality は 1〜5 に収める（文字列や小数も可）、
+/// commentary が空なら定型文。ダメージは [DamageTable] で quality から決める。
 class JudgeResultParser {
   const JudgeResultParser._();
 
@@ -24,14 +25,25 @@ class JudgeResultParser {
     final move = MoveType.fromWire(moveRaw.toString()) ?? MoveType.jab;
 
     final commentary = _string(map['commentary']);
-    return JudgeResult(
+    // quality があればそれを使う。古い形式（damage だけ）なら近い quality に読み替える。どちらもなければ 2。
+    final q = _number(map['quality']);
+    final d = _number(map['damage']);
+    final quality = q != null
+        ? q.round()
+        : d != null
+            ? DamageTable.qualityFromDamage(move, d)
+            : defaultQuality;
+    return JudgeResult.fromQuality(
       move: move,
-      damage: _damage(map['damage']),
+      quality: quality,
       commentary: commentary.isEmpty ? '${move.label}が入ったァ！' : commentary,
       reason: _string(map['reason']),
       source: source,
     );
   }
+
+  /// quality が読めなかったときの値（「低めが基本」に合わせて 2）。
+  static const defaultQuality = 2;
 
   static Map<String, dynamic>? _decode(String raw) {
     final start = raw.indexOf('{');
@@ -52,26 +64,29 @@ class JudgeResultParser {
       return m?.group(1);
     }
 
+    String? number(String name) => RegExp('"$name"\\s*:\\s*"?(-?[0-9]+(?:\\.[0-9]+)?)').firstMatch(raw)?.group(1);
+
     final move = field('move');
     if (move == null) return null;
-    final dmg = RegExp(r'"damage"\s*:\s*"?(-?[0-9]+(?:\.[0-9]+)?)').firstMatch(raw)?.group(1);
     return {
       'move': move,
-      'damage': dmg,
+      'quality': number('quality'),
+      'damage': number('damage'),
       'commentary': field('commentary')?.replaceAll(r'\"', '"').replaceAll(r'\n', ' '),
       'reason': field('reason')?.replaceAll(r'\"', '"').replaceAll(r'\n', ' '),
     };
   }
 
-  static int _damage(Object? v) {
+  /// 数値・数字を含む文字列を読む。読めなければ null。
+  static num? _number(Object? v) {
     num? n;
     if (v is num) {
       n = v;
     } else if (v is String) {
       n = num.tryParse(RegExp(r'-?[0-9]+(\.[0-9]+)?').firstMatch(v)?.group(0) ?? '');
     }
-    if (n == null || n.isNaN) return 0;
-    return n.round().clamp(0, JudgeResult.maxDamage);
+    if (n == null || n.isNaN || n.isInfinite) return null;
+    return n;
   }
 
   static String _string(Object? v) => v == null ? '' : v.toString().trim();

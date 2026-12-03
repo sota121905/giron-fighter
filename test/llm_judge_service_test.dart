@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:giron_fighter/config/app_config.dart';
+import 'package:giron_fighter/logic/damage_table.dart';
 import 'package:giron_fighter/models/judge_result.dart';
 import 'package:giron_fighter/models/move_type.dart';
 import 'package:giron_fighter/services/fallback_judge_service.dart';
@@ -48,12 +49,13 @@ void main() {
       late http.Request sent;
       final service = LlmJudgeService(config, client: MockClient((req) async {
         sent = req;
-        return apiResponse('{"move":"counter","damage":21,"commentary":"アキのカウンター！","reason":"前提を突いた"}');
+        return apiResponse('{"move":"counter","quality":4,"commentary":"アキのカウンター！","reason":"前提を突いた"}');
       }));
 
       final r = await service.judge(request);
       expect(r.move, MoveType.counter);
-      expect(r.damage, 21);
+      expect(r.quality, 4);
+      expect(r.damage, DamageTable.damageFor(MoveType.counter, 4));
       expect(r.source, JudgeSource.llm);
 
       expect(sent.headers['x-api-key'], 'test-key');

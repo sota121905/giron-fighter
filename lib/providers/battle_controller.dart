@@ -134,13 +134,7 @@ class BattleController extends Notifier<BattleState> {
         speaker: isLast ? u.speaker.opponent : u.speaker,
         text: u.text,
         result: isLast
-            ? JudgeResult(
-                move: r.move,
-                damage: r.damage,
-                commentary: leftName == rightName ? r.commentary : swapNames(r.commentary),
-                reason: r.reason,
-                source: r.source,
-              )
+            ? r.copyWith(commentary: leftName == rightName ? r.commentary : swapNames(r.commentary))
             : r,
       );
     }
@@ -198,19 +192,13 @@ class BattleController extends Notifier<BattleState> {
   /// 技を直接出す（デモ用の保険・動作確認用）。
   void debugHit(Side speaker, MoveType move) {
     if (!canSpeak) return;
-    const damages = {
-      MoveType.jab: 8,
-      MoveType.strongPunch: 18,
-      MoveType.counter: 24,
-      MoveType.combo: 12,
-      MoveType.selfDamage: 10,
-    };
+    // 「良い発言」相当の quality 4 で出す
     applyJudgement(
       speaker,
       '（テスト）${move.label}',
-      JudgeResult(
+      JudgeResult.fromQuality(
         move: move,
-        damage: damages[move]!,
+        quality: 4,
         commentary: '${move.label}が決まったァ！',
         reason: 'デバッグボタン',
         source: JudgeSource.debug,
