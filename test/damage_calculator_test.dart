@@ -15,6 +15,21 @@ void main() {
   late BattleState s0;
   setUp(() => s0 = BattleState.initial(topic: 'お題'));
 
+  test('デモの流れ：デバッグボタン（quality 4）で jab → strong → counter はまだ立っていて、combo で K.O.', () {
+    BattleState debugHit(BattleState s, MoveType m) => DamageCalculator.apply(s,
+        speaker: Side.left,
+        text: 't',
+        result: JudgeResult.fromQuality(move: m, quality: 4, commentary: '', reason: ''));
+    var s = s0;
+    for (final m in [MoveType.jab, MoveType.strongPunch, MoveType.counter]) {
+      s = debugHit(s, m);
+      expect(s.phase, isNot(BattlePhase.ko), reason: '$m の時点ではまだ K.O. しない');
+    }
+    expect(s.player(Side.right).hp, greaterThan(0));
+    s = debugHit(s, MoveType.combo);
+    expect(s.phase, BattlePhase.ko);
+  });
+
   group('DamageCalculator', () {
     test('通常技は相手の HP を減らす', () {
       final s = hit(s0, Side.left, MoveType.strongPunch, 18);
