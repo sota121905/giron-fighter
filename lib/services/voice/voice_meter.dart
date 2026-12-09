@@ -24,10 +24,14 @@ abstract class VoiceMeter {
   /// 直近の記録。古い順。
   List<PitchFrame> get frames;
 
+  /// [from]〜[to] の有声フレームの声の高さ [Hz]。古い順。
+  List<double> pitchesBetween(DateTime from, DateTime to) => [
+        for (final f in frames)
+          if (f.pitch != null && !f.time.isBefore(from) && !f.time.isAfter(to)) f.pitch!,
+      ];
+
   /// [from]〜[to] の有声フレームの声の高さの中央値。
-  double? medianPitch(DateTime from, DateTime to) => PitchDetector.median(
-        frames.where((f) => f.pitch != null && !f.time.isBefore(from) && !f.time.isAfter(to)).map((f) => f.pitch!),
-      );
+  double? medianPitch(DateTime from, DateTime to) => PitchDetector.median(pitchesBetween(from, to));
 }
 
 VoiceMeter createVoiceMeter() => impl.createVoiceMeter();

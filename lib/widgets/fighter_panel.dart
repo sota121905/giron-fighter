@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
@@ -14,11 +16,15 @@ class FighterPanel extends StatelessWidget {
     required this.side,
     required this.state,
     required this.controls,
+    this.photo,
   });
 
   final Side side;
   final BattleState state;
   final Widget controls;
+
+  /// 顔写真。あればファイターの頭になる。
+  final Uint8List? photo;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +56,7 @@ class FighterPanel extends StatelessWidget {
                     facingRight: side == Side.left,
                     hitTrigger: hitTrigger,
                     ko: state.player(side).isKo,
+                    photo: photo,
                   ),
                   HitSpark(
                     trigger: hitTrigger,

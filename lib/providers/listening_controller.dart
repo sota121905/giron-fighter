@@ -71,6 +71,17 @@ final listeningControllerProvider = NotifierProvider<ListeningController, Listen
 class ListeningController extends Notifier<ListeningState> {
   final _queue = <({Side side, String text})>[];
   bool _processing = false;
+
+  /// 直前に声のプロフィールを寄せたときの、寄せる前の状態（「逆！」で戻すため）。
+  ({String text, Map<Side, VoiceProfile> before})? _lastAdapt;
+
+  /// 「逆！」で話者を直したとき、その発言で寄せたプロフィールを元に戻す。
+  void undoAdaptFor(String text) {
+    final a = _lastAdapt;
+    if (a == null || a.text != text) return;
+    ref.read(voiceProfilesProvider.notifier).state = a.before;
+    _lastAdapt = null;
+  }
   VoidCallback? _ttsListener;
 
   @override
@@ -163,17 +174,27 @@ class ListeningController extends Notifier<ListeningState> {
   Side decideSpeaker(HeardUtterance u) {
     if (state.mode == SpeakerMode.voice) {
       final profiles = ref.read(voiceProfilesProvider);
-      final pitch = ref.read(voiceMeterProvider).medianPitch(
+      final pitches = ref.read(voiceMeterProvider).pitchesBetween(
             u.start.subtract(const Duration(milliseconds: 300)),
             u.end,
           );
-      final side = SpeakerClassifier.classify(
-        pitch: pitch,
-        leftProfile: profiles[Side.left],
-        rightProfile: profiles[Side.right],
+      final d = SpeakerClassifier.classifyFrames(
+        pitchesHz: pitches,
+        left: profiles[Side.left],
+        right: profiles[Side.right],
       );
-      debugPrint('voice id: pitch=${pitch?.toStringAsFixed(1)} -> $side');
-      if (side != null) return side;
+      debugPrint('voice id: frames=${d.frames} conf=${d.confidence.toStringAsFixed(2)} -> ${d.side}');
+      final side = d.side;
+      if (side != null) {
+        // 確かな判別なら、その人の登録した声を少しだけ今の声に寄せる（声の調子の変化に追従）
+        final median = d.medianLog2;
+        final p = profiles[side];
+        if (d.isSure && median != null && p != null) {
+          _lastAdapt = (text: u.text, before: profiles);
+          ref.read(voiceProfilesProvider.notifier).state = {...profiles, side: p.adaptTo(median)};
+        }
+        return side;
+      }
     }
     return nextTurn;
   }

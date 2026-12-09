@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_theme.dart';
+import '../widgets/photo_picker_button.dart';
 import '../models/side.dart';
 import '../providers/battle_controller.dart';
 import '../providers/service_providers.dart';
@@ -66,17 +69,34 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Widget nameField(TextEditingController c, String label, Color color) => Expanded(
-          child: TextField(
-            controller: c,
-            maxLength: 12,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: label,
-              labelStyle: TextStyle(color: color),
-              prefixIcon: Icon(Icons.person, color: color),
-              enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: color)),
-            ),
+    final photos = ref.watch(playerPhotosProvider);
+    void setPhoto(Side side, Uint8List? bytes) {
+      final next = Map.of(ref.read(playerPhotosProvider));
+      if (bytes == null) {
+        next.remove(side);
+      } else {
+        next[side] = bytes;
+      }
+      ref.read(playerPhotosProvider.notifier).state = next;
+    }
+
+    Widget nameField(Side side, TextEditingController c, String label, Color color) => Expanded(
+          child: Column(
+            children: [
+              PhotoPickerButton(color: color, photo: photos[side], onChanged: (b) => setPhoto(side, b)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: c,
+                maxLength: 12,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: label,
+                  labelStyle: TextStyle(color: color),
+                  prefixIcon: Icon(Icons.person, color: color),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: color)),
+                ),
+              ),
+            ],
           ),
         );
 
@@ -98,16 +118,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    const Text('バトル設定', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                    const Text('バトル設定（写真を設定すると、ファイターの顔がその人になります）',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        nameField(_left, '左のプレイヤー', AppColors.left),
+                        nameField(Side.left, _left, '左のプレイヤー', AppColors.left),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Text('VS', style: arcadeText(size: 22, color: AppColors.gold)),
                         ),
-                        nameField(_right, '右のプレイヤー', AppColors.right),
+                        nameField(Side.right, _right, '右のプレイヤー', AppColors.right),
                       ],
                     ),
                     const SizedBox(height: 16),

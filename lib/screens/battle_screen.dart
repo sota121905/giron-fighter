@@ -162,6 +162,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
                                       side: side,
                                       state: state,
                                       controls: SpeakControls(side: side, mode: _inputMode),
+                                      photo: ref.watch(playerPhotosProvider)[side],
                                     ),
                                   ),
                               ],
@@ -178,7 +179,13 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
                       if (_inputMode == InputMode.auto) const ListeningBar(),
                       CommentaryBanner(
                         hit: last,
-                        onSwap: state.phase == BattlePhase.idle ? _controller.swapLastSpeaker : null,
+                        onSwap: state.phase == BattlePhase.idle
+                            ? () {
+                                final text = last?.text;
+                                _controller.swapLastSpeaker();
+                                if (text != null) ref.read(listeningControllerProvider.notifier).undoAdaptFor(text);
+                              }
+                            : null,
                       ),
                     ],
                   ),

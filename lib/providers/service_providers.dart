@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import '../logic/speaker_classifier.dart';
 import '../models/side.dart';
 import '../services/fallback_judge_service.dart';
 import '../services/listening/continuous_listener.dart';
@@ -166,5 +169,8 @@ final voiceMeterProvider = Provider<VoiceMeter>((ref) {
   return m;
 });
 
-/// 登録した各プレイヤーの声の高さ [Hz]。未登録は含まない。
-final voiceProfilesProvider = StateProvider<Map<Side, double>>((_) => const {});
+/// 登録した各プレイヤーの声の特徴（高さとばらつき）。未登録は含まない。
+final voiceProfilesProvider = StateProvider<Map<Side, VoiceProfile>>((_) => const {});
+
+/// 各プレイヤーの顔写真（JPEG などのバイト列）。未設定は含まない。「もう一度」でも引き継ぐ。
+final playerPhotosProvider = StateProvider<Map<Side, Uint8List>>((_) => const {});

@@ -20,11 +20,11 @@ class VoiceEnrollScreen extends ConsumerStatefulWidget {
 }
 
 class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
-  static const recordFor = Duration(seconds: 4);
+  static const recordFor = Duration(seconds: 5);
   static const sampleLine = '「異議あり！その意見、データで説明してもらえますか？」';
 
   // 「もう一度」のときは前回の登録を引き継ぐ（録り直しもできる）
-  late final _profiles = Map<Side, double>.of(ref.read(voiceProfilesProvider));
+  late final _profiles = Map<Side, VoiceProfile>.of(ref.read(voiceProfilesProvider));
   Side? _recording;
   double _progress = 0;
   String? _message;
@@ -53,13 +53,13 @@ class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
       final elapsed = DateTime.now().difference(start);
       if (elapsed >= recordFor) {
         t.cancel();
-        final pitch = meter.medianPitch(start, DateTime.now());
+        final profile = VoiceProfile.fromPitches(meter.pitchesBetween(start, DateTime.now()));
         setState(() {
           _recording = null;
-          if (pitch == null) {
-            _message = '声を拾えませんでした。もう少し大きな声でもう一度。';
+          if (profile == null) {
+            _message = '声を十分に拾えませんでした。マイクに近づいて、もう少し大きな声でもう一度。';
           } else {
-            _profiles[side] = pitch;
+            _profiles[side] = profile;
           }
         });
       } else {
@@ -81,10 +81,18 @@ class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
     final both = _profiles.length == 2;
     final distinguishable =
         both && SpeakerClassifier.profilesDistinguishable(_profiles[Side.left]!, _profiles[Side.right]!);
+    final separability = both ? SpeakerClassifier.separability(_profiles[Side.left]!, _profiles[Side.right]!) : null;
+    final (sepLabel, sepColor) = switch (separability) {
+      null => ('', Colors.white),
+      >= 2.0 => ('判別しやすさ：◎ とても判別しやすい', Colors.greenAccent),
+      >= 1.2 => ('判別しやすさ：○ 判別できそう', Colors.lightGreenAccent),
+      _ when distinguishable => ('判別しやすさ：△ ときどき間違えそう（「逆！」ボタンで直せます）', Colors.amberAccent),
+      _ => ('', Colors.white),
+    };
 
     Widget card(Side side) {
       final color = AppColors.of(side);
-      final hz = _profiles[side];
+      final hz = _profiles[side]?.hz;
       final isRec = _recording == side;
       return Expanded(
         child: Container(
@@ -137,7 +145,7 @@ class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'ボタンを押してから4秒間、次のセリフを普段の声で読んでください。\n'
+                  'ボタンを押してから5秒間、次のセリフを普段の議論と同じ声の大きさ・調子で読んでください。\n'
                   '声の高さで、どちらが話したかを自動で判別します。',
                   textAlign: TextAlign.center,
                 ),
@@ -148,6 +156,8 @@ class _VoiceEnrollScreenState extends ConsumerState<VoiceEnrollScreen> {
                 Row(children: [card(Side.left), card(Side.right)]),
                 if (_message != null)
                   Text(_message!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.amberAccent)),
+                if (sepLabel.isNotEmpty)
+                  Text(sepLabel, textAlign: TextAlign.center, style: TextStyle(color: sepColor)),
                 if (both && !distinguishable)
                   const Text(
                     '2人の声の高さが近すぎて判別が難しそうです。交互ターン制で始めるのがおすすめです。',
