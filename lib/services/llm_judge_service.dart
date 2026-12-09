@@ -8,7 +8,10 @@ import '../config/app_config.dart';
 import '../logic/judge_result_parser.dart';
 import '../models/judge_result.dart';
 import '../models/move_type.dart';
+import 'gemini_judge_service.dart';
 import 'judge_service.dart';
+
+export 'gemini_judge_service.dart';
 
 /// LLM 判定の失敗の種類。
 enum JudgeErrorKind { noKey, http, timeout, network, refusal, parse }
@@ -61,13 +64,35 @@ enum RequestVariant {
   bool get useEffort => this != minimal;
 }
 
+/// 接続テストができる LLM 判定（Claude 版・Gemini 版）。
+abstract interface class TestableJudgeService implements JudgeService {
+  /// 接続テストで順に試す構成。
+  List<RequestVariant> get testVariants;
+
+  Future<JudgeResult> judgeWith(
+    JudgeRequest request, {
+    RequestVariant variant = RequestVariant.full,
+    bool retryMinimal = true,
+  });
+}
+
+/// 設定に合わせて Claude 版か Gemini 版を作る。
+TestableJudgeService createLlmJudgeService(AppConfig config, {http.Client? client}) =>
+    switch (config.provider) {
+      LlmProvider.claude => LlmJudgeService(config, client: client),
+      LlmProvider.gemini => GeminiJudgeService(config, client: client),
+    };
+
 /// Claude (Anthropic Messages API) で判定する。
 /// Dart には公式 SDK がないので HTTP で直接呼ぶ。
-class LlmJudgeService implements JudgeService {
+class LlmJudgeService implements TestableJudgeService {
   LlmJudgeService(this.config, {http.Client? client}) : _client = client ?? http.Client();
 
   final AppConfig config;
   final http.Client _client;
+
+  @override
+  List<RequestVariant> get testVariants => RequestVariant.values;
 
   static const apiVersion = '2026-10-21';
   static const _fallbackBeta = 'server-side-fallback-2026-07-01';
@@ -218,6 +243,7 @@ class LlmJudgeService implements JudgeService {
   Future<JudgeResult> judge(JudgeRequest request) => judgeWith(request);
 
   /// [variant] の構成で判定する。[retryMinimal] なら 400 のとき最小構成で1回送り直す。
+  @override
   Future<JudgeResult> judgeWith(
     JudgeRequest request, {
     RequestVariant variant = RequestVariant.full,

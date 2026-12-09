@@ -105,7 +105,7 @@ final judgeServiceProvider = Provider<JudgeService>((ref) {
   final settings = ref.watch(appSettingsProvider.select((s) => s.offlineMode));
   if (settings || !config.hasApiKey) return offline;
   return FallbackJudgeService(
-    primary: LlmJudgeService(config),
+    primary: createLlmJudgeService(config),
     fallback: offline,
     timeout: config.timeout,
     onFallback: (e) {
@@ -121,7 +121,7 @@ final judgeServiceProvider = Provider<JudgeService>((ref) {
 final judgeModeLabelProvider = Provider<String>((ref) {
   final config = ref.watch(appConfigProvider);
   final offline = ref.watch(appSettingsProvider.select((s) => s.offlineMode));
-  if (!config.hasApiKey) return '簡易判定（APIキー未設定）';
+  if (!config.hasApiKey) return '簡易判定（${config.apiKeyName} 未設定）';
   if (offline) return '簡易判定（オフラインモード）';
   return 'AI判定（${config.model}）';
 });

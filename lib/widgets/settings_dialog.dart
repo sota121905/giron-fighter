@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/app_config.dart';
 import '../providers/service_providers.dart';
 import '../services/judge_service.dart';
 import '../services/llm_judge_service.dart';
@@ -62,8 +63,8 @@ class _SettingsDialog extends ConsumerWidget {
             title: const Text('オフラインモード'),
             subtitle: Text(
               config.hasApiKey
-                  ? 'LLMを使わず、キーワードと長さで判定します'
-                  : 'APIキーが未設定のため常にオフラインです\n（--dart-define=ANTHROPIC_API_KEY=...）',
+                  ? 'LLMを使わず、キーワードとお題との関連で判定します'
+                  : 'APIキーが未設定のため常にオフラインです\n（dart_defines.json の GEMINI_API_KEY か ANTHROPIC_API_KEY）',
             ),
             value: settings.offlineMode || !config.hasApiKey,
             onChanged: config.hasApiKey ? notifier.setOfflineMode : null,
@@ -88,8 +89,11 @@ class _SettingsDialog extends ConsumerWidget {
             onChanged: notifier.setShowDebugButtons,
           ),
           const Divider(),
-          Text('モデル: ${config.model}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
-          Text('effort: ${config.effort} / タイムアウト: ${config.timeout.inSeconds}秒',
+          Text('AI: ${config.provider.label}（${config.model}）',
+              style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          Text(
+              '${config.provider == LlmProvider.claude ? 'effort: ${config.effort} / ' : ''}'
+              'タイムアウト: ${config.timeout.inSeconds}秒',
               style: const TextStyle(fontSize: 12, color: Colors.white70)),
           if (config.hasApiKey) const _ConnectionTest(),
         ],
@@ -112,6 +116,7 @@ class _ConnectionTest extends ConsumerStatefulWidget {
 
 class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
   bool _running = false;
+  List<RequestVariant> _variants = RequestVariant.values;
   final _results = <RequestVariant, ({bool ok, String text})>{};
 
   static const _request = JudgeRequest(
@@ -127,8 +132,9 @@ class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
       _results.clear();
     });
     final config = ref.read(appConfigProvider);
-    final service = LlmJudgeService(config);
-    for (final v in RequestVariant.values) {
+    final service = createLlmJudgeService(config);
+    _variants = service.testVariants;
+    for (final v in _variants) {
       final sw = Stopwatch()..start();
       ({bool ok, String text}) r;
       try {
@@ -147,14 +153,14 @@ class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
   }
 
   String? get _diagnosis {
-    if (_results.length < RequestVariant.values.length) return null;
+    if (_results.length < _variants.length) return null;
     final full = _results[RequestVariant.full]!.ok;
     if (full) return '本番の構成（全部入り）で動いています。';
     if (_results.values.every((r) => !r.ok)) {
       return 'どの構成でも失敗。キー・ネットワーク・タイムアウトを確認してください。';
     }
-    if (_results[RequestVariant.noFallbacks]!.ok) return 'fallbacks が原因のようです。';
-    if (_results[RequestVariant.noStructured]!.ok) return '構造化出力が原因のようです。';
+    if (_results[RequestVariant.noFallbacks]?.ok ?? false) return 'fallbacks が原因のようです。';
+    if (_results[RequestVariant.noStructured]?.ok ?? false) return '構造化出力が原因のようです。';
     return '任意項目のどれかが原因のようです（最小構成なら動きます）。';
   }
 
@@ -171,7 +177,7 @@ class _ConnectionTestState extends ConsumerState<_ConnectionTest> {
             icon: _running
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.wifi_tethering),
-            label: const Text('LLM 接続テスト（4構成）'),
+            label: const Text('LLM 接続テスト'),
           ),
           for (final e in _results.entries)
             Padding(

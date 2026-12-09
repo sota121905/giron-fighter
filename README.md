@@ -32,7 +32,7 @@
 - **押して話す**：自分側のボタンを押している間だけ録音（設定で切り替え）
 - テキスト入力でも発言できる（音声認識が失敗したときの保険）
 - 制限時間（2分／3分／5分／なし）。時間切れは HP が多い方の勝ち
-- 発言を Claude（LLM）に送り、技・ダメージ・実況セリフを判定
+- 発言を AI（Gemini または Claude）に送り、技・質・実況セリフを判定
 - 技名テロップ、ヒットエフェクト、画面の揺れ、効果音、実況の読み上げ（TTS）
 - HP が 0 になると「K.O.!」→ 結果画面（勝者、MVP 発言、ベストカウンター、全発言のログ）
 
@@ -82,11 +82,18 @@ flutter run -d chrome
 
 ## API キーの渡し方
 
-API キーはコードに書かず、ビルド時に `--dart-define` で渡します。キーは [Claude Console](https://platform.claude.com/) で発行してください。
+判定に使う AI は **Gemini（無料枠あり）** と **Claude（有料）** から選べます。判定の基準（プロンプト）はどちらも同じです。
+
+| AI | キーの発行 | 料金 |
+|---|---|---|
+| Gemini | [Google AI Studio](https://aistudio.google.com/apikey)（Google アカウントでログイン →「API キーを作成」） | 無料枠あり（1分あたりの回数に上限。デモなら十分） |
+| Claude | [Claude Console](https://platform.claude.com/) | クレジットの前払いが必要 |
+
+API キーはコードに書かず、ビルド時に `--dart-define` で渡します。
 
 ```bash
 # その場で渡す
-flutter run -d chrome --dart-define=ANTHROPIC_API_KEY=sk-ant-xxxx
+flutter run -d chrome --dart-define=GEMINI_API_KEY=AIzaxxxx
 
 # ファイルで渡す（おすすめ）
 cp dart_defines.example.json dart_defines.json   # キーを書き込む
@@ -97,16 +104,20 @@ flutter run -d chrome --dart-define-from-file=dart_defines.json
 
 | 変数 | 初期値 | 説明 |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | （なし） | Claude API のキー。未設定ならオフラインモード |
+| `LLM_PROVIDER` | `auto` | `gemini` / `claude` / `auto`（Gemini のキーがあれば Gemini、なければ Claude）。キーがなければオフラインモード |
+| `GEMINI_API_KEY` | （なし） | Gemini API のキー |
+| `GEMINI_MODEL` | `gemini-flash-latest` | Gemini のモデル（最新の Flash を指す別名） |
+| `GEMINI_API_URL` | `https://generativelanguage.googleapis.com/v1beta` | Gemini API のベース URL |
+| `ANTHROPIC_API_KEY` | （なし） | Claude API のキー |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | 使うモデル。速さ重視なら `claude-haiku-5-5` など |
-| `CLAUDE_EFFORT` | `low` | 考える深さ（`low` / `medium` / `high`）。低いほど速い |
+| `CLAUDE_EFFORT` | `low` | Claude の考える深さ（`low` / `medium` / `high`）。低いほど速い |
 | `JUDGE_TIMEOUT_MS` | `12000` | これを超えたらオフライン判定に切り替える |
 | `CLAUDE_API_URL` | `https://api.anthropic.com/v1/messages` | API の URL（プロキシを挟む場合に変更） |
 
 > **注意（Web 版）**
 > `--dart-define` で渡したキーは、ビルドされた JavaScript の中にそのまま入ります。
 > 手元の PC でデモする分には問題ありませんが、**Web 版を公開サーバーに置くとキーが誰でも読めてしまいます**。
-> 公開する場合は、キーをサーバー側に持つプロキシを用意して `CLAUDE_API_URL` をそこに向けてください。
+> 公開する場合は、キーをサーバー側に持つプロキシを用意して `CLAUDE_API_URL` / `GEMINI_API_URL` をそこに向けてください。
 
 ## 遊び方
 
@@ -124,7 +135,7 @@ flutter run -d chrome --dart-define-from-file=dart_defines.json
 ## デモ当日のチェックリスト
 
 1. **キーを入れて起動**：`flutter run -d chrome --dart-define-from-file=dart_defines.json`
-2. **⚙ → 「LLM 接続テスト」**：OK と秒数が出れば Claude で判定できる。失敗・遅いときはオフラインモードに切り替える
+2. **⚙ → 「LLM 接続テスト」**：OK と秒数が出れば AI で判定できる。失敗・遅いときはオフラインモードに切り替える
 3. **マイクの許可**：Chrome のアドレスバーでマイクを「許可」にしておく
 4. **声の登録**：会場で本番の2人が登録する（声の高さが近いと警告が出るので、そのときは交互ターン制）
 5. **音量**：読み上げが大きすぎるとマイクが拾いやすい。PC の音量は控えめに
@@ -166,7 +177,7 @@ tool/
 - [flutter_tts](https://pub.dev/packages/flutter_tts)：実況の読み上げ
 - [audioplayers](https://pub.dev/packages/audioplayers)：効果音
 - [http](https://pub.dev/packages/http)：Claude API（Anthropic Messages API）の呼び出し
-- [Claude](https://www.anthropic.com/claude)：発言の判定と実況の生成（構造化出力で JSON を返させています）
+- [Claude](https://www.anthropic.com/claude) / [Gemini](https://ai.google.dev/)：発言の判定と実況の生成（構造化出力で JSON を返させています）
 
 ## 素材について
 
