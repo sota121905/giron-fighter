@@ -106,7 +106,7 @@ flutter run -d chrome --dart-define-from-file=dart_defines.json
 |---|---|---|
 | `LLM_PROVIDER` | `auto` | `gemini` / `claude` / `auto`（Gemini のキーがあれば Gemini、なければ Claude）。キーがなければオフラインモード |
 | `GEMINI_API_KEY` | （なし） | Gemini API のキー |
-| `GEMINI_MODEL` | `gemini-flash-latest` | Gemini のモデル（最新の Flash を指す別名） |
+| `GEMINI_MODEL` | `gemini-flash-lite-latest` | Gemini のモデル（最新の Flash-Lite を指す別名。通常の Flash は混雑で 503 になりやすい） |
 | `GEMINI_API_URL` | `https://generativelanguage.googleapis.com/v1beta` | Gemini API のベース URL |
 | `ANTHROPIC_API_KEY` | （なし） | Claude API のキー |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | 使うモデル。速さ重視なら `claude-haiku-5-5` など |

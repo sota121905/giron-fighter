@@ -79,8 +79,9 @@ class AppConfig {
   static const defaultClaudeModel = 'claude-opus-5-5';
   static const defaultClaudeUrl = 'https://api.anthropic.com/v1/messages';
 
-  /// 常に最新の Flash を指す別名。無料枠で使える。
-  static const defaultGeminiModel = 'gemini-flash-latest';
+  /// 常に最新の Flash-Lite を指す別名。無料枠で使える。
+  /// （通常の Flash は混雑で 503 になりやすく、判定には Lite で十分速く正確だった）
+  static const defaultGeminiModel = 'gemini-flash-lite-latest';
   static const defaultGeminiUrl = 'https://generativelanguage.googleapis.com/v1beta';
 
   final LlmProvider provider;

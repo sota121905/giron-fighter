@@ -67,8 +67,8 @@ class GeminiJudgeService implements TestableJudgeService {
             'responseMimeType': 'application/json',
             'responseSchema': responseSchema,
           },
-          // 判定は短いので、考える時間を減らして速く返させる
-          if (variant.useEffort) 'thinkingConfig': {'thinkingBudget': 0},
+          // 判定は短いので、考える時間を最小にして速く返させる（Gemini 3 系の書き方）
+          if (variant.useEffort) 'thinkingConfig': {'thinkingLevel': 'minimal'},
         },
       };
 
@@ -98,6 +98,11 @@ class GeminiJudgeService implements TestableJudgeService {
     }
 
     var response = await send(variant);
+    // 503（混雑）は一時的なことが多いので、1回だけすぐ送り直す
+    if (response.statusCode == 503) {
+      debugPrint('Gemini 503, retrying once: ${errorMessage(response)}');
+      response = await send(variant);
+    }
     // 400 は「このモデルではこの項目が使えない」系のことが多いので、最小構成で1回だけ送り直す
     if (response.statusCode == 400 && retryMinimal && variant != RequestVariant.minimal) {
       debugPrint('Gemini 400 (${variant.name}), retrying minimal: ${errorMessage(response)}');
@@ -155,6 +160,7 @@ class GeminiJudgeService implements TestableJudgeService {
       msg = r.reasonPhrase ?? '';
     }
     if (r.statusCode == 429) msg = '無料枠の回数制限（少し待ってから再試行）: $msg';
+    if (r.statusCode == 503) msg = 'Gemini が混雑中（GEMINI_MODEL を変えると直ることも）: $msg';
     return msg;
   }
 }

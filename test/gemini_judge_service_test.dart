@@ -90,7 +90,7 @@ void main() {
       final gen = body['generationConfig'] as Map<String, dynamic>;
       expect(gen['responseMimeType'], 'application/json');
       expect(gen['responseSchema']['properties']['move']['enum'], contains('strong_punch'));
-      expect(gen['thinkingConfig'], isNotNull);
+      expect(gen['thinkingConfig'], {'thinkingLevel': 'minimal'});
     });
 
     test('400 なら任意項目を外した最小構成で1回だけ送り直す', () async {
@@ -109,6 +109,30 @@ void main() {
       expect(bodies, hasLength(2));
       expect(bodies[1]['generationConfig'].containsKey('responseSchema'), isFalse);
       expect(bodies[1]['generationConfig'].containsKey('thinkingConfig'), isFalse);
+    });
+
+    test('503（混雑）は1回だけ送り直す', () async {
+      var calls = 0;
+      final service = GeminiJudgeService(config, client: MockClient((_) async {
+        calls++;
+        if (calls == 1) {
+          return http.Response('{"error":{"code":503,"message":"high demand","status":"UNAVAILABLE"}}', 503);
+        }
+        return geminiResponse([
+          {'text': '{"move":"strong_punch","quality":3,"commentary":"ok","reason":"r"}'},
+        ]);
+      }));
+      expect((await service.judge(request)).move, MoveType.strongPunch);
+      expect(calls, 2);
+
+      var calls2 = 0;
+      final busy = GeminiJudgeService(config, client: MockClient((_) async {
+        calls2++;
+        return http.Response('{"error":{"code":503,"message":"high demand","status":"UNAVAILABLE"}}', 503);
+      }));
+      await expectLater(
+          busy.judge(request), throwsA(isA<JudgeException>().having((e) => e.message, 'message', contains('混雑'))));
+      expect(calls2, 2);
     });
 
     test('429（無料枠の回数制限）は分かる説明で JudgeException', () async {

@@ -1,7 +1,7 @@
 {
   "LLM_PROVIDER": "auto",
   "GEMINI_API_KEY": "ここにGeminiのキー（無料・Google AI Studio で発行）",
-  "GEMINI_MODEL": "gemini-flash-latest",
+  "GEMINI_MODEL": "gemini-flash-lite-latest",
   "ANTHROPIC_API_KEY": "sk-ant-ここに自分のキー（有料・使う場合だけ）",
   "CLAUDE_MODEL": "claude-opus-5-5",
   "CLAUDE_EFFORT": "low",
