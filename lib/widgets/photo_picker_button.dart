@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../services/photo/photo_normalizer.dart';
+
 /// 顔写真を選ぶ丸いボタン。写真があればそれを表示し、右上の × で外せる。
 class PhotoPickerButton extends StatelessWidget {
   const PhotoPickerButton({
@@ -52,7 +54,14 @@ class PhotoPickerButton extends StatelessWidget {
         preferredCameraDevice: CameraDevice.front,
       );
       if (file == null) return;
-      onChanged(await file.readAsBytes());
+      final bytes = await normalizePhoto(await file.readAsBytes());
+      if (bytes == null) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('この写真は読み込めませんでした。別の写真（JPEG / PNG）を選んでください'),
+        ));
+        return;
+      }
+      onChanged(bytes);
     } catch (e) {
       debugPrint('pick photo failed: $e');
       messenger.showSnackBar(const SnackBar(content: Text('写真を読み込めませんでした')));

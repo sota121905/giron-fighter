@@ -34,12 +34,20 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
   late final BattleController _controller;
   late final ListeningController _listening;
   late final InputMode _inputMode;
+  late final ProviderContainer _container;
+  NavigatorState? _navigator;
   Timer? _clock;
   int? _secondsLeft;
+
+  /// 画面遷移の途中など、ツリーから外れている（deactivate された）間は false。
+  /// Web ではタブが裏にあるとフレームが進まず、外れたままタイマーだけ動き続けることがある。
+  bool _active = true;
 
   @override
   void initState() {
     super.initState();
+    // タイマーや非同期処理から読むときは context を通さない（外れた後に ref.read すると例外になる）
+    _container = ProviderScope.containerOf(context, listen: false);
     _controller = ref.read(battleControllerProvider.notifier);
     _listening = ref.read(listeningControllerProvider.notifier);
     final settings = ref.read(appSettingsProvider);
@@ -51,6 +59,24 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
         if (mounted) _listening.start(armed: false);
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _navigator = Navigator.maybeOf(context);
+  }
+
+  @override
+  void deactivate() {
+    _active = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
   }
 
   @override
@@ -68,7 +94,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
     if (_inputMode == InputMode.auto) _listening.start(armed: true);
     if (_secondsLeft != null) {
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted || ref.read(battleControllerProvider).isOver) return;
+        if (!mounted || !_active || _navigating || _container.read(battleControllerProvider).isOver) return;
         setState(() => _secondsLeft = (_secondsLeft ?? 1) - 1);
         if (_secondsLeft! <= 0) {
           _clock?.cancel();
@@ -94,8 +120,9 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
     _navigating = true;
     _clock?.cancel();
     _listening.stop();
-    final state = ref.read(battleControllerProvider);
-    final effects = ref.read(effectsProvider);
+    final state = _container.read(battleControllerProvider);
+    final effects = _container.read(effectsProvider);
+    final navigator = _navigator;
     final winner = state.winner;
     final winnerLine = winner == null ? '引き分け！' : '勝者、${state.player(winner).name}！';
     final line = state.timeUp ? 'タイムアップ！ $winnerLine' : '${state.lastHit?.result.commentary ?? ''} ケーオー！ $winnerLine';
@@ -106,8 +133,8 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
       Future<void>.delayed(const Duration(milliseconds: 3800)),
       effects.say(line).timeout(const Duration(seconds: 10), onTimeout: () {}),
     ]);
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ResultScreen()));
+    if (!mounted || navigator == null) return;
+    navigator.pushReplacement(MaterialPageRoute(builder: (_) => const ResultScreen()));
   }
 
   @override
