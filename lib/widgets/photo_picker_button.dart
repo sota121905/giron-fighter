@@ -71,13 +71,16 @@ class _PhotoPickerButtonState extends State<PhotoPickerButton> {
       final locator = widget.faceLocator;
       final result = await preparePhoto(await file.readAsBytes(), locator: locator);
       if (result == null) {
-        messenger.showSnackBar(const SnackBar(
-          content: Text('この写真は読み込めませんでした。別の写真（JPEG / PNG）を選んでください'),
-        ));
+        if (mounted) {
+          messenger.showSnackBar(const SnackBar(
+            content: Text('この写真は読み込めませんでした。別の写真（JPEG / PNG）を選んでください'),
+          ));
+        }
         return;
       }
+      // 処理中に画面を離れていても写真は保存する（メッセージは出さない）
       widget.onChanged(result.bytes);
-      if (locator != null) {
+      if (locator != null && mounted) {
         messenger.showSnackBar(SnackBar(
           duration: const Duration(seconds: 2),
           content: Text(result.aiCentered ? 'AI が顔を見つけて、顔が真ん中に来るように切り抜きました' : '顔が見つからなかったので、中央で切り抜きました'),
@@ -85,7 +88,7 @@ class _PhotoPickerButtonState extends State<PhotoPickerButton> {
       }
     } catch (e) {
       debugPrint('pick photo failed: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('写真を読み込めませんでした')));
+      if (mounted) messenger.showSnackBar(const SnackBar(content: Text('写真を読み込めませんでした')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

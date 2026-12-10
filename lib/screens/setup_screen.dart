@@ -70,14 +70,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final photos = ref.watch(playerPhotosProvider);
+    // 写真の処理（AI で顔探し）中にこの画面を離れても保存できるよう、ref ではなく notifier を持っておく
+    final photosNotifier = ref.read(playerPhotosProvider.notifier);
     void setPhoto(Side side, Uint8List? bytes) {
-      final next = Map.of(ref.read(playerPhotosProvider));
+      final next = Map.of(photosNotifier.state);
       if (bytes == null) {
         next.remove(side);
       } else {
         next[side] = bytes;
       }
-      ref.read(playerPhotosProvider.notifier).state = next;
+      photosNotifier.state = next;
     }
 
     Widget nameField(Side side, TextEditingController c, String label, Color color) => Expanded(

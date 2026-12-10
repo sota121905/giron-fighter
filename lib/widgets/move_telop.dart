@@ -16,10 +16,15 @@ class MoveTelop extends StatefulWidget {
 }
 
 class _MoveTelopState extends State<MoveTelop> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1900),
-  );
+  // initState で必ず作る。遅延初期化だと、一度も技が出ないまま閉じたとき dispose の中で初めて作られて
+  // 例外になり、画面の破棄が途中で止まる（古い画面が残ってタイマーなどが動き続ける）
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
+  }
 
   late final Animation<double> _scale = TweenSequence<double>([
     TweenSequenceItem(

@@ -106,10 +106,10 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
 
   /// 技が決まったとき：効果音と実況の読み上げ。
   void _onHit() {
-    final state = ref.read(battleControllerProvider);
+    final state = _container.read(battleControllerProvider);
     final hit = state.lastHit;
     if (hit == null) return;
-    final effects = ref.read(effectsProvider);
+    final effects = _container.read(effectsProvider);
     effects.sfx(Sfx.forMove(hit.result.move));
     // 決着の一撃は _onKo でまとめて読む
     if (!state.isOver) effects.say(hit.result.commentary);
