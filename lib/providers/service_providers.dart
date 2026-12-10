@@ -11,6 +11,7 @@ import '../services/voice/voice_meter.dart';
 import '../services/judge_service.dart';
 import '../services/llm_judge_service.dart';
 import '../services/offline_judge_service.dart';
+import '../services/photo/face_locator.dart';
 import '../services/sfx_service.dart';
 import '../services/speech_service.dart';
 import '../services/tts_service.dart';
@@ -38,6 +39,7 @@ class AppSettings {
     this.sfxEnabled = true,
     this.inputMode = InputMode.auto,
     this.roundSeconds = 180,
+    this.aiFaceCrop = true,
   });
 
   /// true なら LLM を使わずオフライン判定だけで動く。
@@ -57,6 +59,9 @@ class AppSettings {
   /// 効果音を鳴らす。
   final bool sfxEnabled;
 
+  /// 顔写真を AI（Gemini）に送って顔の位置を探し、顔を中心に切り抜く。
+  final bool aiFaceCrop;
+
   AppSettings copyWith({
     bool? offlineMode,
     bool? showDebugButtons,
@@ -64,6 +69,7 @@ class AppSettings {
     bool? sfxEnabled,
     InputMode? inputMode,
     int? roundSeconds,
+    bool? aiFaceCrop,
   }) =>
       AppSettings(
         offlineMode: offlineMode ?? this.offlineMode,
@@ -72,6 +78,7 @@ class AppSettings {
         sfxEnabled: sfxEnabled ?? this.sfxEnabled,
         inputMode: inputMode ?? this.inputMode,
         roundSeconds: roundSeconds ?? this.roundSeconds,
+        aiFaceCrop: aiFaceCrop ?? this.aiFaceCrop,
       );
 }
 
@@ -87,6 +94,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   void setSfxEnabled(bool v) => state = state.copyWith(sfxEnabled: v);
   void setInputMode(InputMode v) => state = state.copyWith(inputMode: v);
   void setRoundSeconds(int v) => state = state.copyWith(roundSeconds: v);
+  void setAiFaceCrop(bool v) => state = state.copyWith(aiFaceCrop: v);
 }
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(AppSettingsNotifier.new);
@@ -174,3 +182,14 @@ final voiceProfilesProvider = StateProvider<Map<Side, VoiceProfile>>((_) => cons
 
 /// 各プレイヤーの顔写真（JPEG などのバイト列）。未設定は含まない。「もう一度」でも引き継ぐ。
 final playerPhotosProvider = StateProvider<Map<Side, Uint8List>>((_) => const {});
+
+/// 顔の位置探しに使える AI があるか（いまは画像を読める Gemini のみ）。
+bool faceLocatorAvailable(AppConfig config) => config.hasApiKey && config.provider == LlmProvider.gemini;
+
+/// AI で写真の顔の位置を探すサービス。Gemini のキーがあり、オフラインでなく、設定で ON のときだけ。
+final faceLocatorProvider = Provider<FaceLocator?>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final s = ref.watch(appSettingsProvider);
+  if (!faceLocatorAvailable(config) || s.offlineMode || !s.aiFaceCrop) return null;
+  return GeminiFaceLocator(config);
+});

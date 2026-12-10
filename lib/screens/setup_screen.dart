@@ -83,7 +83,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     Widget nameField(Side side, TextEditingController c, String label, Color color) => Expanded(
           child: Column(
             children: [
-              PhotoPickerButton(color: color, photo: photos[side], onChanged: (b) => setPhoto(side, b)),
+              PhotoPickerButton(
+                color: color,
+                photo: photos[side],
+                faceLocator: ref.watch(faceLocatorProvider),
+                onChanged: (b) => setPhoto(side, b),
+              ),
               const SizedBox(height: 8),
               TextField(
                 controller: c,

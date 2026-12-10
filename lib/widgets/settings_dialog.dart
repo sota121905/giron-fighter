@@ -83,6 +83,17 @@ class _SettingsDialog extends ConsumerWidget {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('顔写真を AI で切り抜く'),
+            subtitle: Text(
+              faceLocatorAvailable(config)
+                  ? '写真を Gemini に送って顔の位置を探し、顔が真ん中に来るようにします（OFF なら写真は端末の外に出ません）'
+                  : 'Gemini のキーがあるときだけ使えます（今は中央で切り抜きます）',
+            ),
+            value: settings.aiFaceCrop && faceLocatorAvailable(config) && !settings.offlineMode,
+            onChanged: faceLocatorAvailable(config) && !settings.offlineMode ? notifier.setAiFaceCrop : null,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('デバッグボタン'),
             subtitle: const Text('バトル画面に技を直接出すボタンを表示'),
             value: settings.showDebugButtons,
